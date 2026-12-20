@@ -244,7 +244,7 @@ func _toggle_camera_mode() -> void:
 	if _third_person:
 		camera.position = _camera_third_person_pos
 	else:
-		camera.position = Vector3.ZERO
+		camera.position = _camera_first_person_pos
 	# Mantener visibilidad de linterna/modelos.
 	if _flashlight_model != null and is_instance_valid(_flashlight_model):
 		_flashlight_model.visible = _flashlight_enabled and not _third_person
@@ -1641,7 +1641,7 @@ func _update_held_weapon_model(selected: String) -> void:
 	# Si equipa arco y está en 3ra persona, volver a 1ra.
 	if selected == "arco" and _third_person:
 		_third_person = false
-		camera.position = Vector3.ZERO
+		camera.position = _camera_first_person_pos
 		if _flashlight_model != null and is_instance_valid(_flashlight_model):
 			_flashlight_model.visible = _flashlight_enabled and not _third_person
 		_show_message("Con el arco solo puedes usar 1ra persona.")
