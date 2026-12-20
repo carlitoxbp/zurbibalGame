@@ -1487,9 +1487,6 @@ func _try_spawn() -> void:
 	global_position = Vector3(global_position.x, float(surface_y + 3), global_position.z)
 	_spawned = true
 	velocity = Vector3.ZERO
-	_give_test_items()
-	# Reaplicar kit tras cargar save (el save puede sobrescribir inventario).
-	get_tree().create_timer(2.0).timeout.connect(_give_test_items)
 	_update_hud()
 
 

@@ -1,5 +1,6 @@
 extends CharacterBody3D
 # NPC simple con rol de crafteo.
+# Muestra su función cuando el jugador se acerca y abre crafteo por rol.
 
 @export var npc_name: String = "NPC"
 @export var npc_role: String = "carpintero" # herrero, carpintero, granjero
@@ -8,12 +9,14 @@ extends CharacterBody3D
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim_player: AnimationPlayer = null
 var _interact_anim_timer: float = 0.0
+var _player_near: bool = false
 
 func _ready() -> void:
 	add_to_group("npc")
 	_load_model()
 	_update_label()
 	_ensure_collision()
+	_update_info_label(false)
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
@@ -30,6 +33,18 @@ func _physics_process(delta: float) -> void:
 			_play_npc_anim(["Idle", "Idle_loop", "idle"])
 	else:
 		_play_npc_anim(["Idle", "Idle_loop", "idle"])
+
+	_update_proximity_ui()
+
+func _update_proximity_ui() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var near := false
+	if player != null:
+		near = global_position.distance_to(player.global_position) <= 4.5
+	if near != _player_near:
+		_player_near = near
+		_update_label()
+	_update_info_label(near)
 
 func _load_model() -> void:
 	var old := get_node_or_null("NPCModel")
@@ -71,6 +86,32 @@ func _update_label() -> void:
 	label.position = Vector3(0, 2.2, 0)
 	label.text = "%s\n[%s]" % [npc_name, npc_role.capitalize()]
 	label.font_size = 28
+	label.modulate = Color(1.0, 1.0, 0.9, 1.0)
+
+func _update_info_label(near: bool) -> void:
+	var label := get_node_or_null("InfoLabel")
+	if label == null:
+		label = Label3D.new()
+		label.name = "InfoLabel"
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(label)
+	label.position = Vector3(0, 2.75, 0)
+	label.font_size = 22
+	label.modulate = Color(1.0, 0.95, 0.7, 1.0)
+	label.visible = near
+	if near:
+		label.text = "%s\n[Clic derecho] Hablar / Craftear" % get_role_description()
+
+func get_role_description() -> String:
+	match npc_role:
+		"herrero":
+			return "Herrero: fabrica armas y herramientas de metal."
+		"carpintero":
+			return "Carpintero: fabrica madera, bloques y herramientas básicas."
+		"granjero":
+			return "Granjero: prepara comida, cuerda, cebo y útiles."
+		_:
+			return "Aldeano: puede ayudarte con crafteos."
 
 func interact(player: Node) -> void:
 	if player == null:
