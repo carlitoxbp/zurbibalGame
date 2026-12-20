@@ -33,34 +33,80 @@ func _process(delta: float) -> void:
 	for a in get_tree().get_nodes_in_group("animal"):
 		if a != null and is_instance_valid(a) and not bool(a.get("is_tamed")):
 			wild_count += 1
-	if wild_count >= max_wild_animals:
-		return
 
 	var gen: WorldGenerator = chunk_manager.get_generator()
 	if gen == null:
 		return
 
-	# Intentar spawnear un animal según bioma.
-	for i in range(8):
+	# Pasada terrestre (solo si hay espacio).
+	if wild_count < max_wild_animals:
+		for i in range(10):
+			var angle := randf() * TAU
+			var dist := randf_range(min_distance, max_distance)
+			var wx := int(floor(player.global_position.x + cos(angle) * dist))
+			var wz := int(floor(player.global_position.z + sin(angle) * dist))
+			var biome: int = gen.get_biome(wx, wz)
+			var surface_y: int = gen.get_height(wx, wz)
+
+			var animal_type := _pick_animal_for_biome(biome, surface_y)
+			if animal_type == "":
+				continue
+			# Los acuáticos se manejan en pasada separada.
+			if biome == WorldGenerator.Biome.OCEANO or surface_y < WorldGenerator.SEA_LEVEL - 1:
+				continue
+
+			var pos := Vector3(float(wx) + 0.5, float(surface_y + 1.0), float(wz) + 0.5)
+			_spawn_animal(animal_type, pos)
+			break
+
+	# Pasada acuática (más intentos y puede spawnear varios).
+	_spawn_aquatic_batch(player, gen)
+
+func _spawn_aquatic_batch(player: Node3D, gen: WorldGenerator) -> void:
+	# Contar acuáticos actuales.
+	var aquatic_count := 0
+	for a in get_tree().get_nodes_in_group("animal"):
+		if a == null or not is_instance_valid(a):
+			continue
+		if bool(a.get("is_tamed")):
+			continue
+		if a.has_method("_is_aquatic") and a._is_aquatic():
+			aquatic_count += 1
+	var max_aquatic := maxi(8, max_wild_animals)
+	if aquatic_count >= max_aquatic:
+		return
+
+	var spawned := 0
+	for i in range(18):
+		if aquatic_count + spawned >= max_aquatic:
+			break
 		var angle := randf() * TAU
-		var dist := randf_range(min_distance, max_distance)
+		var dist := randf_range(8.0, 55.0)
 		var wx := int(floor(player.global_position.x + cos(angle) * dist))
 		var wz := int(floor(player.global_position.z + sin(angle) * dist))
 		var biome: int = gen.get_biome(wx, wz)
 		var surface_y: int = gen.get_height(wx, wz)
-
-		var animal_type := _pick_animal_for_biome(biome, surface_y)
-		if animal_type == "":
+		if biome != WorldGenerator.Biome.OCEANO and surface_y >= WorldGenerator.SEA_LEVEL - 1:
 			continue
 
-		# Acuáticos: spawnear dentro del agua.
-		var spawn_y := float(surface_y + 1.0)
-		if biome == WorldGenerator.Biome.OCEANO or surface_y < WorldGenerator.SEA_LEVEL - 1:
-			spawn_y = float(WorldGenerator.SEA_LEVEL - 2)
-
-		var pos := Vector3(float(wx) + 0.5, spawn_y, float(wz) + 0.5)
+		var animal_type := _pick_animal_for_biome(WorldGenerator.Biome.OCEANO, surface_y)
+		if animal_type == "":
+			continue
+		# Evitar amontonar.
+		var pos := Vector3(float(wx) + 0.5, float(WorldGenerator.SEA_LEVEL - 2), float(wz) + 0.5)
+		var too_close := false
+		for a in get_tree().get_nodes_in_group("animal"):
+			if a is Node3D and a.global_position.distance_to(pos) < 3.0:
+				too_close = true
+				break
+		if too_close:
+			continue
 		_spawn_animal(animal_type, pos)
-		return
+		spawned += 1
+		# Spawnear algunos en grupo (peces).
+		if animal_type.begins_with("pez") and aquatic_count + spawned < max_aquatic and randf() < 0.5:
+			_spawn_animal(animal_type, pos + Vector3(randf_range(-1.5,1.5), 0, randf_range(-1.5,1.5)))
+			spawned += 1
 
 # Elige un tipo de animal según bioma.
 func _pick_animal_for_biome(biome: int, surface_y: int = 999) -> String:
