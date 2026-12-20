@@ -63,6 +63,14 @@ func _on_peer_connected(id: int) -> void:
 	for v in _villages:
 		rpc_id(id, "receive_village_rpc", v)
 
+func _vec3_from_variant(v: Variant, fallback: Vector3 = Vector3.ZERO) -> Vector3:
+	if typeof(v) == TYPE_VECTOR3:
+		return v
+	if typeof(v) == TYPE_DICTIONARY:
+		var d: Dictionary = v
+		return Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0)))
+	return fallback
+
 func _get_world_seed() -> int:
 	var net := get_node_or_null("/root/NetworkManager")
 	if net != null and net.is_online:
@@ -203,7 +211,7 @@ func _is_valid_village_center(center: Vector3, gen: WorldGenerator) -> bool:
 
 	# Separación con otras aldeas.
 	for v in _villages:
-		var c: Vector3 = v.get("center", Vector3.ZERO)
+		var c := _vec3_from_variant(v.get("center", Vector3.ZERO), Vector3.ZERO)
 		if c.distance_to(center) < min_distance_between_villages:
 			return false
 
