@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dv8i0uhkxp7px"
+path="res://.godot/imported/screwdriver_A_short.obj-b1e96016d40b7a60378420b60430f478.mesh"
+
+[deps]
+
+files=["res://.godot/imported/screwdriver_A_short.obj-b1e96016d40b7a60378420b60430f478.mesh"]
+
+source_file="res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/obj/screwdriver_A_short.obj"
+dest_files=["res://.godot/imported/screwdriver_A_short.obj-b1e96016d40b7a60378420b60430f478.mesh", "res://.godot/imported/screwdriver_A_short.obj-b1e96016d40b7a60378420b60430f478.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

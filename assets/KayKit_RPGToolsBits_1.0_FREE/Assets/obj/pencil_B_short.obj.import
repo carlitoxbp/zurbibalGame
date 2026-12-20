@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bbbc21p03k1ts"
+path="res://.godot/imported/pencil_B_short.obj-3ac4b326857634cf0dff0963392e7f19.mesh"
+
+[deps]
+
+files=["res://.godot/imported/pencil_B_short.obj-3ac4b326857634cf0dff0963392e7f19.mesh"]
+
+source_file="res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/obj/pencil_B_short.obj"
+dest_files=["res://.godot/imported/pencil_B_short.obj-3ac4b326857634cf0dff0963392e7f19.mesh", "res://.godot/imported/pencil_B_short.obj-3ac4b326857634cf0dff0963392e7f19.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

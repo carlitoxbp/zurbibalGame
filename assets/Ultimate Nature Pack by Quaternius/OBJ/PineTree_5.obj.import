@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bh757jqjrdwvk"
+path="res://.godot/imported/PineTree_5.obj-1e13f598acc9db688360f4e0f0fa372f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/PineTree_5.obj-1e13f598acc9db688360f4e0f0fa372f.mesh"]
+
+source_file="res://assets/Ultimate Nature Pack by Quaternius/OBJ/PineTree_5.obj"
+dest_files=["res://.godot/imported/PineTree_5.obj-1e13f598acc9db688360f4e0f0fa372f.mesh", "res://.godot/imported/PineTree_5.obj-1e13f598acc9db688360f4e0f0fa372f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

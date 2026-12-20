@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bup7e25t6o5om"
+path="res://.godot/imported/BirchTree_2.obj-9e5d654ce41e6b415a495d4d47ed4363.mesh"
+
+[deps]
+
+files=["res://.godot/imported/BirchTree_2.obj-9e5d654ce41e6b415a495d4d47ed4363.mesh"]
+
+source_file="res://assets/Ultimate Nature Pack by Quaternius/OBJ/BirchTree_2.obj"
+dest_files=["res://.godot/imported/BirchTree_2.obj-9e5d654ce41e6b415a495d4d47ed4363.mesh", "res://.godot/imported/BirchTree_2.obj-9e5d654ce41e6b415a495d4d47ed4363.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

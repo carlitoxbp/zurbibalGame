@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://paklie3ygqrv"
+path="res://.godot/imported/Whale.obj-99e74e51f33dfff6457fd66e456e3bdc.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Whale.obj-99e74e51f33dfff6457fd66e456e3bdc.mesh"]
+
+source_file="res://assets/Fish Pack Animated by Quaternius/OBJ/Whale.obj"
+dest_files=["res://.godot/imported/Whale.obj-99e74e51f33dfff6457fd66e456e3bdc.mesh", "res://.godot/imported/Whale.obj-99e74e51f33dfff6457fd66e456e3bdc.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

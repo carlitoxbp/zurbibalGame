@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://b4gelow60jm1w"
+path="res://.godot/imported/Dolphin.obj-232a68e85ee2397e23b2179a4e8d5796.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Dolphin.obj-232a68e85ee2397e23b2179a4e8d5796.mesh"]
+
+source_file="res://assets/Fish Pack Animated by Quaternius/OBJ/Dolphin.obj"
+dest_files=["res://.godot/imported/Dolphin.obj-232a68e85ee2397e23b2179a4e8d5796.mesh", "res://.godot/imported/Dolphin.obj-232a68e85ee2397e23b2179a4e8d5796.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

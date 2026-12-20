@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://t7t5yc81iumd"
+path="res://.godot/imported/Shield_Heater.obj-1c8be6361dd4857534b00d34e3dba528.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Shield_Heater.obj-1c8be6361dd4857534b00d34e3dba528.mesh"]
+
+source_file="res://assets/Medieval Weapons Pack by Quaternius/OBJ/Shield_Heater.obj"
+dest_files=["res://.godot/imported/Shield_Heater.obj-1c8be6361dd4857534b00d34e3dba528.mesh", "res://.godot/imported/Shield_Heater.obj-1c8be6361dd4857534b00d34e3dba528.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false
