@@ -202,10 +202,17 @@ func _cmd_give(parts: Array) -> void:
 	if parts.size() < 2:
 		_log_console("Uso: /give <item> [cantidad]")
 		return
-	var item_id := String(parts[1]).to_lower()
+	var item_id := String(parts[1]).strip_edges().to_lower()
 	var amount := 1
 	if parts.size() >= 3 and String(parts[2]).is_valid_int():
 		amount = int(parts[2])
+	if amount <= 0:
+		_log_console("Cantidad inválida. Usa un número mayor a 0.")
+		return
+	# Solo permitir items válidos existentes.
+	if not ItemDatabase.ITEMS.has(item_id):
+		_log_console("Item inválido o mal escrito: %s (no existe en el juego)" % item_id)
+		return
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
 		_log_console("No hay jugador.")
