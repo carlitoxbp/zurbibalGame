@@ -1,0 +1,156 @@
+extends Control
+# Pantalla de inicio / lobby.
+# Permite jugar solo, online (host/join), ajustes y salir.
+
+@onready var status_label: Label = $Center/VBox/StatusLabel
+@onready var online_panel: PanelContainer = $Center/VBox/OnlinePanel
+@onready var ip_input: LineEdit = $Center/VBox/OnlinePanel/OnlineVBox/IPInput
+@onready var port_input: LineEdit = $Center/VBox/OnlinePanel/OnlineVBox/PortInput
+@onready var name_input: LineEdit = $Center/VBox/OnlinePanel/OnlineVBox/NameInput
+@onready var room_code_input: LineEdit = $Center/VBox/OnlinePanel/OnlineVBox/RoomCodeInput
+@onready var room_info_label: Label = $Center/VBox/OnlinePanel/OnlineVBox/RoomInfoLabel
+@onready var settings_panel: PanelContainer = $Center/VBox/SettingsPanel
+@onready var solo_panel: PanelContainer = $Center/VBox/SoloPanel
+@onready var play_solo_button: Button = $Center/VBox/PlaySoloButton
+@onready var online_button: Button = $Center/VBox/OnlineButton
+@onready var settings_button: Button = $Center/VBox/SettingsButton
+@onready var quit_button: Button = $Center/VBox/QuitButton
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_show_main_menu()
+	_set_status("Listo.")
+	# Conectar señales de red.
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null:
+		if not net.connection_succeeded.is_connected(_on_connection_succeeded):
+			net.connection_succeeded.connect(_on_connection_succeeded)
+		if not net.connection_failed.is_connected(_on_connection_failed):
+			net.connection_failed.connect(_on_connection_failed)
+		if not net.server_started.is_connected(_on_server_started):
+			net.server_started.connect(_on_server_started)
+		if room_info_label != null:
+			room_info_label.text = "Tu IP local: %s" % str(net.get_local_ip())
+
+func _set_status(text: String) -> void:
+	if status_label != null:
+		status_label.text = text
+
+# Muestra solo el menú principal.
+func _show_main_menu() -> void:
+	if play_solo_button: play_solo_button.visible = true
+	if online_button: online_button.visible = true
+	if settings_button: settings_button.visible = true
+	if quit_button: quit_button.visible = true
+	if solo_panel: solo_panel.visible = false
+	if online_panel: online_panel.visible = false
+	if settings_panel: settings_panel.visible = false
+
+# Oculta botones principales y muestra un panel.
+func _show_only_panel(panel: Node) -> void:
+	if play_solo_button: play_solo_button.visible = false
+	if online_button: online_button.visible = false
+	if settings_button: settings_button.visible = false
+	if quit_button: quit_button.visible = false
+	if solo_panel: solo_panel.visible = (panel == solo_panel)
+	if online_panel: online_panel.visible = (panel == online_panel)
+	if settings_panel: settings_panel.visible = (panel == settings_panel)
+
+func _on_play_solo_pressed() -> void:
+	_show_only_panel(solo_panel)
+	_set_status("")
+
+func _start_solo_game(gender: String) -> void:
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null:
+		if net.has_method("reset_network"):
+			net.reset_network()
+		net.selected_gender = gender
+		net.local_player_name = "Jugador"
+	_set_status("Iniciando partida en solitario...")
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+func _on_male_pressed() -> void:
+	_start_solo_game("hombre")
+
+func _on_female_pressed() -> void:
+	_start_solo_game("mujer")
+
+func _on_online_pressed() -> void:
+	_show_only_panel(online_panel)
+	var net := get_node_or_null("/root/NetworkManager")
+	var ip_text := "?"
+	if net != null:
+		ip_text = str(net.get_local_ip())
+	_set_status("Configura ONLINE (host o unirse).")
+	if room_info_label != null:
+		room_info_label.text = "Tu IP local: %s | Código se genera al crear sala" % ip_text
+
+func _on_host_pressed() -> void:
+	var net := get_node_or_null("/root/NetworkManager")
+	if net == null:
+		_set_status("Error: NetworkManager no disponible.")
+		return
+	_apply_name_to_net(net)
+	var port := int(port_input.text) if port_input.text.is_valid_int() else 7777
+	if net.host_game(port):
+		var ip: String = str(net.get_local_ip())
+		if room_info_label != null:
+			room_info_label.text = "IP: %s | Puerto: %d | Código: %s" % [ip, port, net.room_code]
+		_set_status("Sala creada. Código: %s (IP %s:%d). Cargando mundo..." % [net.room_code, ip, port])
+		get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	else:
+		_set_status(net.last_error)
+
+func _on_join_pressed() -> void:
+	var net := get_node_or_null("/root/NetworkManager")
+	if net == null:
+		_set_status("Error: NetworkManager no disponible.")
+		return
+	_apply_name_to_net(net)
+	var ip := ip_input.text.strip_edges()
+	if ip == "":
+		ip = "127.0.0.1"
+	# Si el usuario escribió un código de 6 chars en el campo de código, úsalo como puerto derivado (demo LAN).
+	var port := int(port_input.text) if port_input.text.is_valid_int() else 7777
+	if room_code_input != null:
+		var code := room_code_input.text.strip_edges().to_upper()
+		if code != "" and code.length() == 6 and net.has_method("code_to_port"):
+			port = net.code_to_port(code)
+	_set_status("Conectando a %s:%d..." % [ip, port])
+	if net.join_game(ip, port):
+		# La escena cambia cuando la conexión se confirma.
+		pass
+	else:
+		_set_status(net.last_error)
+
+func _apply_name_to_net(net: Node) -> void:
+	var pname := "Jugador"
+	if name_input != null and name_input.text.strip_edges() != "":
+		pname = name_input.text.strip_edges()
+	net.local_player_name = pname
+
+func _on_settings_pressed() -> void:
+	_show_only_panel(settings_panel)
+	_set_status("Ajustes (próximamente).")
+
+func _on_back_pressed() -> void:
+	_show_main_menu()
+	_set_status("Listo.")
+
+func _on_quit_pressed() -> void:
+	get_tree().quit()
+
+func _on_connection_succeeded() -> void:
+	_set_status("Conectado al servidor. Cargando mundo...")
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+func _on_connection_failed() -> void:
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and net.last_error != "":
+		_set_status(net.last_error)
+	else:
+		_set_status("No se pudo conectar.")
+
+func _on_server_started() -> void:
+	_set_status("Servidor iniciado.")

@@ -1,0 +1,297 @@
+class_name TerrainManager
+extends Node3D
+# Gestor de terreno low-poly procedural.
+# Reemplaza el terreno voxel por una malla low-poly por chunks.
+# Mantiene la interfaz usada por el resto del juego (get_generator, is_chunk_loaded_at).
+
+@export var render_radius: int = 4
+@export var world_seed: int = 1337
+@export var max_chunks_per_frame: int = 1
+
+# Tamaño de chunk en unidades del mundo.
+const CHUNK_SIZE: int = 24
+# Resolución de la malla por chunk (número de quads por lado).
+const CHUNK_RES: int = 10
+
+var generator: WorldGenerator
+var _chunks: Dictionary = {}
+var _pending: Dictionary = {}
+var _completed_results: Array = []
+var _mutex: Mutex = Mutex.new()
+var _player: Node3D = null
+var _last_player_chunk: Vector2i = Vector2i(999999, 999999)
+var _task_ids: Array[int] = []
+var _exiting: bool = false
+
+func _ready() -> void:
+	add_to_group("chunk_manager") # Compatibilidad con scripts existentes.
+	# Usar semilla compartida en online.
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and net.is_online:
+		world_seed = int(net.world_seed)
+	generator = WorldGenerator.new(world_seed)
+	_player = get_tree().get_first_node_in_group("player")
+	_update_chunks(true)
+
+var _seed_synced: bool = false
+
+func _process(_delta: float) -> void:
+	# En cliente online, esperar semilla del host antes de generar.
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and net.is_online and not net.is_host and not _seed_synced:
+		if int(net.world_seed) != 0:
+			world_seed = int(net.world_seed)
+			generator = WorldGenerator.new(world_seed)
+			_seed_synced = true
+		else:
+			return
+	elif not _seed_synced:
+		_seed_synced = true
+	if _player == null:
+		_player = get_tree().get_first_node_in_group("player")
+	_apply_completed_results()
+	_update_chunks(false)
+
+func _update_chunks(force: bool) -> void:
+	if _player == null:
+		return
+	var player_chunk := world_to_chunk(_player.global_position)
+	if not force and player_chunk == _last_player_chunk:
+		return
+	_last_player_chunk = player_chunk
+
+	var wanted: Dictionary = {}
+	var to_load: Array[Vector2i] = []
+	for dz in range(-render_radius, render_radius + 1):
+		for dx in range(-render_radius, render_radius + 1):
+			if dx * dx + dz * dz > render_radius * render_radius:
+				continue
+			var pos := Vector2i(player_chunk.x + dx, player_chunk.y + dz)
+			wanted[pos] = true
+			if not _chunks.has(pos) and not _pending.has(pos):
+				to_load.append(pos)
+
+	to_load.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da: int = (a.x - player_chunk.x) * (a.x - player_chunk.x) + (a.y - player_chunk.y) * (a.y - player_chunk.y)
+		var db: int = (b.x - player_chunk.x) * (b.x - player_chunk.x) + (b.y - player_chunk.y) * (b.y - player_chunk.y)
+		return da < db
+	)
+
+	for pos in to_load:
+		_enqueue_chunk_generation(pos)
+
+	for key: Vector2i in _chunks.keys():
+		if not wanted.has(key):
+			_unload_chunk(key)
+
+func world_to_chunk(world_pos: Vector3) -> Vector2i:
+	return Vector2i(floori(world_pos.x / float(CHUNK_SIZE)), floori(world_pos.z / float(CHUNK_SIZE)))
+
+func _enqueue_chunk_generation(chunk_pos: Vector2i) -> void:
+	_pending[chunk_pos] = true
+	var pos := chunk_pos
+	var seed_value := world_seed
+	var task_id: int = WorkerThreadPool.add_task(func() -> void:
+		_generate_chunk_thread(seed_value, pos)
+	)
+	_task_ids.append(task_id)
+
+func _generate_chunk_thread(seed_value: int, chunk_pos: Vector2i) -> void:
+	var local_gen := WorldGenerator.new(seed_value)
+	var mesh_data := _build_chunk_mesh(local_gen, chunk_pos)
+	if _exiting:
+		return
+	_mutex.lock()
+	_completed_results.append({"pos": chunk_pos, "mesh": mesh_data})
+	_mutex.unlock()
+
+func _apply_completed_results() -> void:
+	var count := 0
+	while count < max_chunks_per_frame:
+		_mutex.lock()
+		if _completed_results.is_empty():
+			_mutex.unlock()
+			break
+		var result: Dictionary = _completed_results.pop_front()
+		_mutex.unlock()
+
+		var pos: Vector2i = result["pos"]
+		_pending.erase(pos)
+		if not _is_chunk_wanted(pos) or _chunks.has(pos):
+			count += 1
+			continue
+		_create_chunk_node(pos, result["mesh"])
+		count += 1
+
+func _is_chunk_wanted(chunk_pos: Vector2i) -> bool:
+	if _player == null:
+		return true
+	var player_chunk := world_to_chunk(_player.global_position)
+	var dx: int = chunk_pos.x - player_chunk.x
+	var dz: int = chunk_pos.y - player_chunk.y
+	return (dx * dx + dz * dz) <= render_radius * render_radius
+
+func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
+	var chunk_root := Node3D.new()
+	chunk_root.name = "Chunk_%d_%d" % [chunk_pos.x, chunk_pos.y]
+	chunk_root.position = Vector3(chunk_pos.x * CHUNK_SIZE, 0, chunk_pos.y * CHUNK_SIZE)
+	add_child(chunk_root)
+
+	var arrays = mesh_data.get("arrays", null)
+	if arrays != null:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 1.0
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mesh.surface_set_material(0, mat)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		chunk_root.add_child(mi)
+
+	var collision_faces: PackedVector3Array = mesh_data.get("collision_faces", PackedVector3Array())
+	if not collision_faces.is_empty():
+		var body := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(collision_faces)
+		col.shape = shape
+		body.add_child(col)
+		chunk_root.add_child(body)
+
+	_chunks[chunk_pos] = {"node": chunk_root}
+
+func _unload_chunk(chunk_pos: Vector2i) -> void:
+	if not _chunks.has(chunk_pos):
+		return
+	var entry: Dictionary = _chunks[chunk_pos]
+	var node: Node3D = entry.get("node", null)
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+	_chunks.erase(chunk_pos)
+
+# Construye la malla low-poly de un chunk.
+func _build_chunk_mesh(gen: WorldGenerator, chunk_pos: Vector2i) -> Dictionary:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var collision := PackedVector3Array()
+
+	var step: float = float(CHUNK_SIZE) / float(CHUNK_RES)
+	var origin_x: int = chunk_pos.x * CHUNK_SIZE
+	var origin_z: int = chunk_pos.y * CHUNK_SIZE
+
+	for z in range(CHUNK_RES):
+		for x in range(CHUNK_RES):
+			var x0: float = float(x) * step
+			var z0: float = float(z) * step
+			var x1: float = x0 + step
+			var z1: float = z0 + step
+
+			var p00 := _point(gen, origin_x, origin_z, x0, z0)
+			var p10 := _point(gen, origin_x, origin_z, x1, z0)
+			var p01 := _point(gen, origin_x, origin_z, x0, z1)
+			var p11 := _point(gen, origin_x, origin_z, x1, z1)
+
+			# Dos triángulos por quad (low poly).
+			_add_tri(vertices, normals, colors, indices, collision, p00, p10, p11, gen, origin_x, origin_z)
+			_add_tri(vertices, normals, colors, indices, collision, p00, p11, p01, gen, origin_x, origin_z)
+
+	# Agua plana por chunk (si hay zona bajo nivel de mar).
+	var has_water := false
+	for z in range(CHUNK_RES + 1):
+		for x in range(CHUNK_RES + 1):
+			var wx := origin_x + int(float(x) * float(CHUNK_SIZE) / float(CHUNK_RES))
+			var wz := origin_z + int(float(z) * float(CHUNK_SIZE) / float(CHUNK_RES))
+			if gen.get_height(wx, wz) <= WorldGenerator.SEA_LEVEL + 1:
+				has_water = true
+				break
+		if has_water:
+			break
+	if has_water:
+		_add_water_plane(vertices, normals, colors, indices, origin_x, origin_z, gen)
+
+	if vertices.is_empty():
+		return {"arrays": null, "collision_faces": collision}
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return {"arrays": arrays, "collision_faces": collision}
+
+func _point(gen: WorldGenerator, origin_x: int, origin_z: int, local_x: float, local_z: float) -> Vector3:
+	var wx := origin_x + int(floor(local_x))
+	var wz := origin_z + int(floor(local_z))
+	var h := float(gen.get_height(wx, wz))
+	return Vector3(local_x, h, local_z)
+
+func _add_tri(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, collision: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, gen: WorldGenerator, origin_x: int, origin_z: int) -> void:
+	var normal := (b - a).cross(c - a).normalized()
+	if normal == Vector3.ZERO:
+		normal = Vector3.UP
+	var center := (a + b + c) / 3.0
+	var wx := origin_x + int(floor(center.x))
+	var wz := origin_z + int(floor(center.z))
+	var color := _color_for_point(gen, wx, wz, center.y)
+
+	var base := vertices.size()
+	vertices.append(a); vertices.append(b); vertices.append(c)
+	normals.append(normal); normals.append(normal); normals.append(normal)
+	colors.append(color); colors.append(color); colors.append(color)
+	indices.append(base); indices.append(base + 1); indices.append(base + 2)
+	# Colisión.
+	collision.append(a); collision.append(b); collision.append(c)
+
+func _color_for_point(gen: WorldGenerator, wx: int, wz: int, y: float) -> Color:
+	var biome: int = gen.get_biome(wx, wz)
+	# Agua/costa.
+	if y <= float(WorldGenerator.SEA_LEVEL + 1):
+		return Color(0.85, 0.78, 0.55) # arena/costa
+	match biome:
+		WorldGenerator.Biome.PRADERA:
+			return Color(0.32, 0.62, 0.28)
+		WorldGenerator.Biome.BOSQUE:
+			return Color(0.22, 0.48, 0.20)
+		WorldGenerator.Biome.PLAYA:
+			return Color(0.88, 0.82, 0.58)
+		WorldGenerator.Biome.OCEANO:
+			return Color(0.82, 0.76, 0.52) # fondo arenoso
+		WorldGenerator.Biome.MONTANA:
+			if y > float(WorldGenerator.SEA_LEVEL + 20):
+				return Color(0.62, 0.62, 0.65) # roca alta
+			return Color(0.45, 0.52, 0.35)
+		_:
+			return Color(0.3, 0.6, 0.3)
+
+func _add_water_plane(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, origin_x: int, origin_z: int, _gen: WorldGenerator) -> void:
+	# Plano de agua simple al nivel del mar para todo el chunk (low poly).
+	var y := float(WorldGenerator.SEA_LEVEL)
+	var a := Vector3(0, y, 0)
+	var b := Vector3(CHUNK_SIZE, y, 0)
+	var c := Vector3(CHUNK_SIZE, y, CHUNK_SIZE)
+	var d := Vector3(0, y, CHUNK_SIZE)
+	var color := Color(0.18, 0.45, 0.85, 0.9)
+	var n := Vector3.UP
+	var base := vertices.size()
+	vertices.append(a); vertices.append(b); vertices.append(c); vertices.append(d)
+	normals.append(n); normals.append(n); normals.append(n); normals.append(n)
+	colors.append(color); colors.append(color); colors.append(color); colors.append(color)
+	indices.append(base); indices.append(base + 1); indices.append(base + 2)
+	indices.append(base); indices.append(base + 2); indices.append(base + 3)
+
+func get_generator() -> WorldGenerator:
+	return generator
+
+func is_chunk_loaded_at(world_pos: Vector3) -> bool:
+	return _chunks.has(world_to_chunk(world_pos))
+
+func _exit_tree() -> void:
+	_exiting = true
+	for task_id in _task_ids:
+		if not WorkerThreadPool.is_task_completed(task_id):
+			WorkerThreadPool.wait_for_task_completion(task_id)
+	_task_ids.clear()

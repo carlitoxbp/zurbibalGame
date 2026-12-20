@@ -1,0 +1,85 @@
+extends Node
+# Genera árboles en el mundo usando assets de Quaternius.
+# Los árboles se pueden destruir para obtener madera.
+
+@export var max_trees: int = 35
+@export var spawn_interval: float = 3.0
+@export var min_distance: float = 6.0
+@export var max_distance: float = 45.0
+
+var _timer: float = 0.5
+
+func _process(delta: float) -> void:
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	_timer = spawn_interval
+
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var chunk_manager := get_tree().get_first_node_in_group("chunk_manager")
+	if player == null or chunk_manager == null or not chunk_manager.has_method("get_generator"):
+		return
+
+	var trees := get_tree().get_nodes_in_group("tree_node")
+	if trees.size() >= max_trees:
+		return
+
+	var gen: WorldGenerator = chunk_manager.get_generator()
+	if gen == null:
+		return
+
+	for i in range(10):
+		var angle := randf() * TAU
+		var dist := randf_range(min_distance, max_distance)
+		var wx := int(floor(player.global_position.x + cos(angle) * dist))
+		var wz := int(floor(player.global_position.z + sin(angle) * dist))
+		var surface_y: int = gen.get_height(wx, wz)
+		var biome: int = gen.get_biome(wx, wz)
+
+		# No poner árboles en agua/costa.
+		if surface_y <= WorldGenerator.SEA_LEVEL + 1:
+			continue
+
+		var tree_type := _pick_tree_type(biome)
+		if tree_type == "":
+			continue
+
+		var pos := Vector3(float(wx) + 0.5, float(surface_y), float(wz) + 0.5)
+		if _is_too_close(pos, 4.0):
+			continue
+
+		_spawn_tree(tree_type, pos)
+		return
+
+# Elige tipo de árbol según bioma.
+func _pick_tree_type(biome: int) -> String:
+	match biome:
+		WorldGenerator.Biome.BOSQUE:
+			return "common" if randf() < 0.6 else "birch"
+		WorldGenerator.Biome.PRADERA:
+			return "common" if randf() < 0.7 else "birch"
+		WorldGenerator.Biome.MONTANA:
+			return "pine" if randf() < 0.7 else "dead"
+		WorldGenerator.Biome.PLAYA:
+			return "" if randf() < 0.7 else "dead"
+		_:
+			return "common"
+
+# Evita amontonar árboles.
+func _is_too_close(pos: Vector3, min_dist: float) -> bool:
+	for t in get_tree().get_nodes_in_group("tree_node"):
+		if t == null or not is_instance_valid(t):
+			continue
+		if t is Node3D and t.global_position.distance_to(pos) < min_dist:
+			return true
+	return false
+
+# Crea un árbol.
+func _spawn_tree(tree_type: String, pos: Vector3) -> void:
+	var scene: PackedScene = load("res://scenes/TreeNode.tscn")
+	if scene == null:
+		return
+	var tree := scene.instantiate()
+	tree.set("tree_type", tree_type)
+	tree.global_position = pos
+	get_tree().current_scene.add_child(tree)

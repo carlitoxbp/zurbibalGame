@@ -1,0 +1,143 @@
+extends CharacterBody3D
+# NPC simple con rol de crafteo.
+
+@export var npc_name: String = "NPC"
+@export var npc_role: String = "carpintero" # herrero, carpintero, granjero
+@export var model_path: String = ""
+
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var _anim_player: AnimationPlayer = null
+var _interact_anim_timer: float = 0.0
+
+func _ready() -> void:
+	add_to_group("npc")
+	_load_model()
+	_update_label()
+	_ensure_collision()
+
+func _physics_process(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	else:
+		velocity.y = 0.0
+	velocity.x = 0.0
+	velocity.z = 0.0
+	move_and_slide()
+
+	if _interact_anim_timer > 0.0:
+		_interact_anim_timer -= delta
+		if _interact_anim_timer <= 0.0:
+			_play_npc_anim(["Idle", "Idle_loop", "idle"])
+	else:
+		_play_npc_anim(["Idle", "Idle_loop", "idle"])
+
+func _load_model() -> void:
+	var old := get_node_or_null("NPCModel")
+	if old != null:
+		old.queue_free()
+	_anim_player = null
+	if model_path == "" or not ResourceLoader.exists(model_path):
+		return
+	var scene: PackedScene = load(model_path)
+	if scene == null:
+		return
+	var model := scene.instantiate()
+	model.name = "NPCModel"
+	add_child(model)
+	# Ajuste básico.
+	model.scale = Vector3(1.0, 1.0, 1.0)
+	model.rotation_degrees.y = 180.0
+	_anim_player = _find_animation_player(model)
+	_play_npc_anim(["Idle", "Idle_loop", "idle"])
+
+func _ensure_collision() -> void:
+	if get_node_or_null("CollisionShape3D") != null:
+		return
+	var col := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.4
+	shape.height = 1.8
+	col.shape = shape
+	col.position = Vector3(0, 0.9, 0)
+	add_child(col)
+
+func _update_label() -> void:
+	var label := get_node_or_null("NameLabel")
+	if label == null:
+		label = Label3D.new()
+		label.name = "NameLabel"
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(label)
+	label.position = Vector3(0, 2.2, 0)
+	label.text = "%s\n[%s]" % [npc_name, npc_role.capitalize()]
+	label.font_size = 28
+
+func interact(player: Node) -> void:
+	if player == null:
+		return
+	# Animación de interacción (sin girar el NPC).
+	_interact_anim_timer = 1.5
+	_play_npc_anim(["Interact", "Interect", "Interaction", "Talk", "Wave", "Pickup", "interact", "Idle"])
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud == null:
+		return
+	# Abrir crafteo filtrado por rol.
+	if hud.has_method("open_crafting_for_role"):
+		hud.open_crafting_for_role(npc_role, npc_name)
+		return
+	var panel := hud.get_node_or_null("CraftingPanel")
+	if panel != null and panel.has_method("open_for_role"):
+		panel.open_for_role(npc_role, npc_name)
+	elif panel != null:
+		panel.visible = true
+		if panel.has_method("refresh_recipes"):
+			panel.refresh_recipes()
+
+func get_role() -> String:
+	return npc_role
+
+func _play_npc_anim(anim_names: Array) -> void:
+	if _anim_player == null or not is_instance_valid(_anim_player):
+		return
+	for anim_name in anim_names:
+		var resolved := _resolve_anim_name(_anim_player, String(anim_name))
+		if resolved != "":
+			if _anim_player.current_animation != resolved or not _anim_player.is_playing():
+				_anim_player.play(resolved)
+				var anim := _anim_player.get_animation(resolved)
+				if anim != null:
+					var n := String(anim_name).to_lower()
+					if n.contains("idle") or n.contains("walk") or n.contains("run"):
+						anim.loop_mode = Animation.LOOP_LINEAR
+			return
+	# Fallback: primera animación.
+	var anims := _anim_player.get_animation_list()
+	if anims.size() > 0:
+		var fallback := String(anims[0])
+		if _anim_player.current_animation != fallback or not _anim_player.is_playing():
+			_anim_player.play(fallback)
+
+func _resolve_anim_name(ap: AnimationPlayer, wanted: String) -> String:
+	if wanted == "":
+		return ""
+	if ap.has_animation(wanted):
+		return wanted
+	var wanted_lower := wanted.to_lower()
+	for a in ap.get_animation_list():
+		var al := String(a).to_lower()
+		if al == wanted_lower:
+			return String(a)
+	for a in ap.get_animation_list():
+		var al := String(a).to_lower()
+		if al.ends_with("/" + wanted_lower) or al.contains(wanted_lower):
+			return String(a)
+	return ""
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found := _find_animation_player(child)
+		if found != null:
+			return found
+	return null

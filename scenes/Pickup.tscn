@@ -1,0 +1,25 @@
+[gd_scene load_steps=4 format=3]
+
+; Pickup genérico: al tocarlo el jugador lo recoge.
+
+[ext_resource type="Script" path="res://scripts/pickup.gd" id="1_pickup"]
+
+; Malla pequeña para representar el objeto.
+[sub_resource type="SphereMesh" id="SphereMesh_pickup"]
+radius = 0.2
+height = 0.4
+
+; Forma de colisión para detectar al jugador.
+[sub_resource type="SphereShape3D" id="SphereShape3D_pickup"]
+radius = 0.6
+
+[node name="Pickup" type="Area3D"]
+script = ExtResource("1_pickup")
+
+; Representación visual.
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_pickup")
+
+; Colisión de recogida.
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_pickup")

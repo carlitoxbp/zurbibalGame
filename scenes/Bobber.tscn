@@ -1,0 +1,23 @@
+[gd_scene load_steps=4 format=3]
+
+; Anzuelo/boya de pesca.
+
+[ext_resource type="Script" path="res://scripts/bobber.gd" id="1_bobber"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_bobber"]
+radius = 0.12
+height = 0.24
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bobber"]
+albedo_color = Color(1.0, 0.2, 0.2, 1.0)
+emission_enabled = true
+emission = Color(1.0, 0.3, 0.2, 1.0)
+emission_energy_multiplier = 0.8
+
+[node name="Bobber" type="Node3D"]
+script = ExtResource("1_bobber")
+
+; Visual del anzuelo/boya.
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_bobber")
+surface_material_override/0 = SubResource("StandardMaterial3D_bobber")

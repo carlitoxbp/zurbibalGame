@@ -1,0 +1,41 @@
+[gd_scene load_steps=4 format=3]
+
+; Enemigo genérico (slime, zombi, esqueleto, jefe). El tipo se configura por script.
+
+[ext_resource type="Script" path="res://scripts/enemy.gd" id="1_enemy"]
+
+; Malla básica del enemigo.
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_enemy"]
+radius = 0.35
+height = 1.2
+
+; Colisión del enemigo.
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_enemy"]
+radius = 0.35
+height = 1.2
+
+[node name="Enemy" type="CharacterBody3D"]
+script = ExtResource("1_enemy")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+mesh = SubResource("CapsuleMesh_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("CapsuleShape3D_enemy")
+
+; Etiqueta 3D para identificar al enemigo.
+[node name="NameLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+billboard = 1
+text = "Enemigo"
+font_size = 28
+outline_size = 6
+
+; Icono de tipo (monstruo).
+[node name="TypeIcon" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 0)
+billboard = 1
+pixel_size = 0.003
+texture_filter = 0

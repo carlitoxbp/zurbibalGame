@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+; Prop de naturaleza (roca/arbusto/planta/etc.).
+
+[ext_resource type="Script" path="res://scripts/nature_prop.gd" id="1_prop"]
+
+[node name="NatureProp" type="Node3D"]
+script = ExtResource("1_prop")

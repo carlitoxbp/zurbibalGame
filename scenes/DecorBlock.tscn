@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+; Bloque decorativo (asset KayKit) con colisión.
+
+[ext_resource type="Script" path="res://scripts/decor_block.gd" id="1_decor"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_decor"]
+size = Vector3(2.0, 2.0, 2.0)
+
+[node name="DecorBlock" type="StaticBody3D"]
+script = ExtResource("1_decor")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+shape = SubResource("BoxShape3D_decor")

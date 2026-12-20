@@ -1,0 +1,1739 @@
+extends CharacterBody3D
+
+# Multiplayer.
+var peer_id: int = 1
+var player_name: String = "Jugador"
+var is_local_player: bool = true
+var is_dead: bool = false
+
+# Bote montado.
+var mounted_boat: Node = null
+
+# Arco.
+var _bow_charging: bool = false
+var _bow_charge_time: float = 0.0
+const BOW_MAX_CHARGE: float = 1.2
+
+# Controlador de jugador en primera persona + supervivencia básica.
+# Maneja movimiento, cámara, stats (vida/hambre/stamina), inventario simple,
+# comer, colocar antorchas, atacar y muerte/respawn.
+
+# Velocidad de movimiento normal (m/s).
+@export var speed: float = 5.0
+# Velocidad al correr (m/s).
+@export var run_speed: float = 8.0
+# Fuerza de salto (velocidad vertical inicial).
+@export var jump_velocity: float = 5.5
+# Sensibilidad del ratón para mirar alrededor.
+@export var mouse_sensitivity: float = 0.002
+
+# Gravedad obtenida de la configuración del proyecto.
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+
+# Stats del jugador.
+var health: float = 100.0
+var max_health: float = 100.0
+var hunger: float = 100.0
+var max_hunger: float = 100.0
+var stamina: float = 100.0
+var max_stamina: float = 100.0
+
+# Ritmos de consumo/regeneración.
+@export var hunger_drain_per_second: float = 0.35
+@export var stamina_drain_per_second: float = 18.0
+@export var stamina_regen_per_second: float = 12.0
+@export var starvation_damage_per_second: float = 2.0
+
+# Combate básico.
+@export var attack_damage: float = 20.0
+@export var attack_range: float = 2.2
+@export var attack_cooldown: float = 0.5
+var _attack_timer: float = 0.0
+var _attack_anim_timer: float = 0.0
+
+# Inventario maestro (guarda cantidades de todos los objetos).
+var inventory: Dictionary = {
+	"bayas": 0,
+	"hongos": 0,
+	"carne_cruda": 0,
+	"carne_cocida": 0,
+	"antorcha": 3,
+	"fibra": 4,
+	"palo": 2,
+	"cuerda": 0,
+	"cana_pescar": 0,
+	"hueso": 2,
+	"trigo": 4,
+	"zanahoria": 2,
+}
+# Hotbar visual (9 slots). Empieza vac?a: se llena al recoger objetos.
+var hotbar_slots: Array[String] = ["", "", "", "", "", "", "", "", ""]
+# Control del panel de inventario.
+var _inventory_open: bool = false
+var selected_slot: int = 0
+
+# Información de peces capturados (id_item -> datos del pez).
+var fish_info: Dictionary = {}
+
+# Referencias.
+@onready var camera: Camera3D = $Camera3D
+
+# Indica si el jugador ya fue colocado sobre el terreno.
+var _spawned: bool = false
+# Invulnerabilidad breve tras recibir daño.
+var _hurt_timer: float = 0.0
+
+# Montura actual (caballo domesticado).
+var mounted_animal: Node3D = null
+
+# Durabilidad de herramientas (item_id -> durabilidad restante).
+var tool_durability: Dictionary = {}
+
+# Modelo del jugador (con animaciones).
+var player_model_path: String = "res://assets/characterMen/characterMen.glb"
+var _player_model: Node3D = null
+
+# C?mara 1ra/3ra persona.
+var _third_person: bool = false
+var _camera_first_person_pos := Vector3.ZERO
+var _camera_third_person_pos := Vector3(0.0, 2.2, 3.8)
+
+# Linterna.
+var _flashlight: SpotLight3D = null
+var _flashlight_model: Node3D = null
+var _flashlight_enabled: bool = false
+var _flashlight_manual_off: bool = false
+const FLASHLIGHT_MODEL_PATH := "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/lantern.gltf"
+
+# Modelo de caña de pescar en mano.
+var _held_rod_model: Node3D = null
+const FISHING_ROD_MODEL_PATH := "res://assets/FreshwaterAngler_LowPoly_v1.0/exports/glb/SM_Gear_FishingRod.glb"
+
+# Modelo de arma equipada en mano.
+var _held_weapon_model: Node3D = null
+var _held_weapon_item: String = ""
+const WEAPON_MODELS := {
+	"espada": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Sword.fbx",
+	"espada_grande": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Sword_Big.fbx",
+	"daga": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Dagger.fbx",
+	"lanza": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Spear.fbx",
+	"arco": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Bow_Wooden.fbx",
+	"hacha_madera": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/axe.gltf",
+	"hacha_piedra": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/axe.gltf",
+	"pico_madera": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/pickaxe.gltf",
+	"pico_piedra": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/pickaxe.gltf",
+	"pico_hierro": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/pickaxe.gltf",
+}
+
+
+func _enter_tree() -> void:
+	# Añadimos el jugador al grupo "player" para que otros sistemas lo localicen.
+	add_to_group("player")
+
+# Carga el modelo visual del jugador (si existe).
+func _load_player_model() -> void:
+	# Elegir modelo seg?n selecci?n (hombre/mujer).
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and net.has_method("get_player_model_path"):
+		player_model_path = String(net.get_player_model_path())
+	if not ResourceLoader.exists(player_model_path):
+		return
+	var scene: PackedScene = load(player_model_path)
+	if scene == null:
+		return
+	_player_model = scene.instantiate()
+	_player_model.name = "PlayerModel"
+	add_child(_player_model)
+	# Ajuste b?sico para vista primera persona/cuerpo.
+	_player_model.position = Vector3(0, 0, 0)
+	_player_model.scale = Vector3(1.0, 1.0, 1.0)
+	_player_model.rotation_degrees.y = 180.0
+
+	# Ocultar c?psula placeholder si existe.
+	var mesh := get_node_or_null("MeshInstance3D")
+	if mesh is MeshInstance3D:
+		mesh.visible = false
+
+	# Mantener modelo en capa visual 2 (para control opcional), pero visible en 1ra persona
+	# para que se vean brazos/animaci?n de golpe.
+	_set_model_visual_layer(_player_model, 2)
+	if camera != null:
+		camera.set_cull_mask_value(2, true)
+
+	_play_player_anim(["Idle", "idle"]) 
+
+# Actualiza animaci?n del jugador seg?n movimiento.
+func _update_player_animation(direction: Vector3, wants_run: bool) -> void:
+	if _player_model == null:
+		return
+	# Prioridad a animaci?n de ataque/golpe.
+	if _attack_anim_timer > 0.0:
+		_play_player_anim(["Punch", "Attack", "Melee", "Swing", "Hit", "punch", "attack"])
+		return
+	if not is_on_floor():
+		_play_player_anim(["Jump", "jump", "Fall", "fall", "Idle", "idle"])
+		return
+	if direction != Vector3.ZERO:
+		# Si la linterna est? encendida, usar animaci?n de correr con linterna.
+		if _flashlight_enabled:
+			_play_player_anim(["Run_Shoot", "run_shoot", "RunShoot", "Run", "run", "Walk", "walk"])
+		elif wants_run:
+			_play_player_anim(["Run", "run", "Running", "Sprint", "Walk", "walk", "Walking", "Idle"])
+		else:
+			_play_player_anim(["Walk", "walk", "Walking", "Run", "run", "Idle"])
+	else:
+		_play_player_anim(["Idle", "idle", "Idle_A", "Stand", "stand", "Walk", "walk"])
+
+# Reproduce animaci?n del jugador (b?squeda flexible).
+func _play_player_anim(anim_names: Array) -> void:
+	if _player_model == null:
+		return
+	var ap := _find_anim_player(_player_model)
+	if ap == null:
+		return
+	for anim_name in anim_names:
+		var resolved := _resolve_anim_name_player(ap, String(anim_name))
+		if resolved != "":
+			if ap.current_animation != resolved:
+				ap.play(resolved)
+			return
+
+func _find_anim_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found := _find_anim_player(child)
+		if found != null:
+			return found
+	return null
+
+func _resolve_anim_name_player(ap: AnimationPlayer, wanted: String) -> String:
+	if wanted == "":
+		return ""
+	if ap.has_animation(wanted):
+		return wanted
+	var wanted_lower := wanted.to_lower()
+	for a in ap.get_animation_list():
+		var al := String(a).to_lower()
+		if al == wanted_lower:
+			return String(a)
+	for a in ap.get_animation_list():
+		var al := String(a).to_lower()
+		if al.ends_with("/" + wanted_lower) or al.contains(wanted_lower):
+			return String(a)
+	return ""
+
+
+# Pone el modelo en una capa visual espec?fica (para ocultarlo de la c?mara FPS).
+func _set_model_visual_layer(node: Node, layer: int) -> void:
+	if node is VisualInstance3D:
+		node.layers = 0
+		node.set_layer_mask_value(layer, true)
+	for child in node.get_children():
+		_set_model_visual_layer(child, layer)
+
+# Alterna entre c?mara en primera y tercera persona.
+func _toggle_camera_mode() -> void:
+	# No permitir 3ra persona con arco equipado.
+	var selected := String(hotbar_slots[selected_slot])
+	if not _third_person and selected == "arco":
+		_show_message("No puedes usar 3ra persona con el arco.")
+		return
+	_third_person = not _third_person
+	# Ajustar posición de cámara.
+	if _third_person:
+		camera.position = _camera_third_person_pos
+	else:
+		camera.position = Vector3.ZERO
+	# Mantener visibilidad de linterna/modelos.
+	if _flashlight_model != null and is_instance_valid(_flashlight_model):
+		_flashlight_model.visible = _flashlight_enabled and not _third_person
+
+func _ready() -> void:
+	is_local_player = not multiplayer.has_multiplayer_peer() or is_multiplayer_authority()
+	if is_local_player:
+		add_to_group("player")
+	else:
+		add_to_group("remote_player")
+	# Capturamos el ratón para controlar la cámara en primera persona.
+	if is_local_player:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_camera_first_person_pos = camera.position + Vector3(0.0, -0.05, -0.45)
+	camera.position = _camera_first_person_pos
+	_load_player_model()
+	_setup_flashlight()
+	_setup_held_rod()
+	if is_local_player:
+		_update_hud()
+		_show_message("E: crafteo | B: inventario | G: construir | Clic izq: atacar/minar | Clic der: usar/colocar/comer | F: linterna | F5: camara | Esc: pausa")
+	else:
+		if camera != null:
+			camera.current = false
+
+func setup_network_player(id: int) -> void:
+	peer_id = id
+	name = str(id)
+	set_multiplayer_authority(id)
+	is_local_player = not multiplayer.has_multiplayer_peer() or is_multiplayer_authority()
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and net.players.has(id):
+		player_name = String(net.players[id].get("name", "Jugador"))
+		# Cargar modelo según género del jugador remoto/local.
+		var gender := String(net.players[id].get("gender", "hombre"))
+		if gender == "mujer":
+			player_model_path = "res://assets/characterWoman/characterWoman.glb"
+		else:
+			player_model_path = "res://assets/characterMen/characterMen.glb"
+		_load_player_model()
+	# Asegurar grupos.
+	if is_local_player:
+		if not is_in_group("player"):
+			add_to_group("player")
+		if is_in_group("remote_player"):
+			remove_from_group("remote_player")
+		if camera != null:
+			camera.current = true
+		_update_hud()
+	else:
+		if is_in_group("player"):
+			remove_from_group("player")
+		if not is_in_group("remote_player"):
+			add_to_group("remote_player")
+		if camera != null:
+			camera.current = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_local_player:
+		return
+	if is_dead:
+		return
+	# Consola/comandos (Enter para abrir/cerrar).
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			var hud := get_tree().get_first_node_in_group("hud")
+			if hud != null and hud.has_method("toggle_console"):
+				hud.toggle_console()
+			return
+		# Si consola abierta, ESC la cierra.
+		if (event.keycode == KEY_ESCAPE):
+			var hud2 := get_tree().get_first_node_in_group("hud")
+			if hud2 != null and hud2.has_method("is_console_open") and hud2.is_console_open():
+				hud2.toggle_console()
+				return
+
+	# Si la consola está abierta, no procesar controles de juego.
+	var hudc := get_tree().get_first_node_in_group("hud")
+	if hudc != null and hudc.has_method("is_console_open") and hudc.is_console_open():
+		return
+
+	# Selecci?n de hotbar con rueda del rat?n (opcional a teclas num?ricas).
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			selected_slot = (selected_slot - 1 + hotbar_slots.size()) % hotbar_slots.size()
+			_update_hud()
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			selected_slot = (selected_slot + 1) % hotbar_slots.size()
+			_update_hud()
+	# Rotación de cámara con movimiento del ratón.
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		# Rotación horizontal del cuerpo del jugador.
+		rotate_y(-event.relative.x * mouse_sensitivity)
+		# Rotación vertical de la cámara (limitada para evitar giros completos).
+		camera.rotate_x(-event.relative.y * mouse_sensitivity)
+		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
+
+	# ESC: cancelar modo estructura o abrir/cerrar men? de pausa.
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			var sb := get_tree().get_first_node_in_group("structure_builder")
+			if sb != null and bool(sb.get("active")):
+				sb.active = false
+				_show_message("Modo estructura cancelado.")
+				return
+			var hud := get_tree().get_first_node_in_group("hud")
+			if hud != null and hud.has_method("toggle_pause_menu"):
+				var opened: bool = hud.toggle_pause_menu()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
+			else:
+				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				else:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+		# Alternar c?mara 1ra/3ra persona con F5.
+		if event.keycode == KEY_F5:
+			_toggle_camera_mode()
+
+		# Linterna (F).
+		if event.keycode == KEY_F:
+			_toggle_flashlight_manual()
+
+		# Modo construcci?n r?pida (G).
+		if event.keycode == KEY_G:
+			var sb := get_tree().get_first_node_in_group("structure_builder")
+			if sb != null and sb.has_method("toggle_active"):
+				sb.toggle_active()
+
+		# Controles de construcci?n r?pida cuando est? activo.
+		var sb2 := get_tree().get_first_node_in_group("structure_builder")
+		if sb2 != null and bool(sb2.get("active")):
+			if event.keycode == KEY_R:
+				var mode := int(sb2.get("shape_mode"))
+				sb2.set_shape_mode((mode + 1) % 5)
+				_show_message("Forma: %s" % sb2._shape_name())
+			elif event.keycode == KEY_LEFT:
+				sb2.set_dimensions(int(sb2.size_x) - 1, int(sb2.size_y), int(sb2.size_z))
+			elif event.keycode == KEY_RIGHT:
+				sb2.set_dimensions(int(sb2.size_x) + 1, int(sb2.size_y), int(sb2.size_z))
+			elif event.keycode == KEY_DOWN:
+				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y) - 1, int(sb2.size_z))
+			elif event.keycode == KEY_UP:
+				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y) + 1, int(sb2.size_z))
+			elif event.keycode == KEY_PAGEDOWN:
+				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y), int(sb2.size_z) - 1)
+			elif event.keycode == KEY_PAGEUP:
+				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y), int(sb2.size_z) + 1)
+
+		# Alternar visualizaci?n de colisiones (debug).
+		if event.keycode == KEY_F4:
+			_toggle_collision_debug()
+
+		# Abrir/cerrar inventario.
+		if event.keycode == KEY_B:
+			_toggle_inventory()
+
+	# Si el jugador hace clic en la ventana, recapturamos el ratón (si no hay UI abierta).
+	if event is InputEventMouseButton:
+		if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			var hud_ui := get_tree().get_first_node_in_group("hud")
+			var crafting_open := false
+			if hud_ui != null:
+				var cp := hud_ui.get_node_or_null("CraftingPanel")
+				crafting_open = cp != null and cp.visible
+			if not _inventory_open and not crafting_open:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				return
+			# Si hay UI abierta, no consumir el click aquí (dejar que UI lo reciba).
+		if event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			# Clic izquierdo: si hay minijuego de pesca activo, intentar capturar.
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				var fishing := get_tree().get_first_node_in_group("fishing_system")
+				if fishing != null and fishing.has_method("is_bite_active") and fishing.is_bite_active():
+					if fishing.has_method("try_reel"):
+						fishing.try_reel()
+					return
+				_try_attack()
+			# Clic derecho: interactuar NPC / arco carga / usar-colocar.
+			if event.button_index == MOUSE_BUTTON_RIGHT:
+				var nearby_npc := _find_nearby_npc()
+				if nearby_npc != null:
+					if nearby_npc.has_method("interact"):
+						nearby_npc.interact(self)
+					else:
+						_open_npc_crafting(nearby_npc)
+					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+					return
+				var item_id: String = hotbar_slots[selected_slot]
+				if item_id == "arco":
+					_start_bow_charge()
+					return
+				_try_use_or_place()
+		elif not event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			# Soltar clic derecho: disparar arco si estaba cargando.
+			if event.button_index == MOUSE_BUTTON_RIGHT and _bow_charging:
+				_release_bow_shot()
+				return
+
+func _physics_process(delta: float) -> void:
+	if not is_local_player:
+		# Jugador remoto: no simular input local.
+		return
+	if is_dead:
+		velocity = Vector3.ZERO
+		return
+	# Si consola abierta, no mover jugador.
+	var hudc := get_tree().get_first_node_in_group("hud")
+	if hudc != null and hudc.has_method("is_console_open") and hudc.is_console_open():
+		velocity = Vector3.ZERO
+		return
+
+	# Montado en bote: el bote controla movimiento.
+	if is_mounted_on_boat():
+		velocity = Vector3.ZERO
+		var boat_node := mounted_boat as Node3D
+		if boat_node != null and is_instance_valid(boat_node):
+			global_position = boat_node.global_position + Vector3(0, 1.0, 0)
+		# Bajarse del bote con E.
+		if Input.is_action_just_pressed("inventory"):
+			if boat_node != null and boat_node.has_method("dismount"):
+				boat_node.dismount()
+			else:
+				mounted_boat = null
+			_show_message("Bajaste del bote.")
+		return
+	# Antes de empezar, colocamos al jugador sobre el terreno cuando el chunk esté listo.
+	if not _spawned:
+		_try_spawn()
+		# Mientras no haya spawn, no aplicamos gravedad para evitar caer al vacío.
+		return
+
+	# Seguridad: si el jugador cae por debajo del mundo (chunks no listos), reintentar spawn.
+	if global_position.y < -10.0:
+		_spawned = false
+		velocity = Vector3.ZERO
+		return
+
+	# Temporizadores.
+	if _attack_timer > 0.0:
+		_attack_timer -= delta
+	if _bow_charging:
+		_bow_charge_time = minf(_bow_charge_time + delta, BOW_MAX_CHARGE)
+		_update_bow_draw_visual()
+	else:
+		_reset_bow_draw_visual()
+	if _attack_anim_timer > 0.0:
+		_attack_anim_timer -= delta
+	if _collision_debug_enabled:
+		_collision_debug_timer -= delta
+		if _collision_debug_timer <= 0.0:
+			_collision_debug_timer = 2.0
+			_show_collision_debug()
+	if _hurt_timer > 0.0:
+		_hurt_timer -= delta
+
+	# Aplicar gravedad cuando no estamos en el suelo.
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+
+	# Salto infinito para pruebas (sin exigir estar en el suelo).
+	if Input.is_action_just_pressed("jump"):
+		velocity.y = jump_velocity
+
+	# Selección de hotbar (1-9).
+	_handle_hotbar_input()
+
+	# E: cerrar crafteo (si está abierto) o montar bote cercano.
+	if Input.is_action_just_pressed("inventory"):
+		# Si el panel de crafteo ya está abierto, cerrarlo.
+		var hud := get_tree().get_first_node_in_group("hud")
+		var panel = hud.get_node_or_null("CraftingPanel") if hud != null else null
+		if panel != null and panel.visible:
+			if panel.has_method("close_panel"):
+				panel.close_panel()
+			else:
+				panel.visible = false
+			if not _inventory_open:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			return
+
+		var nearby_boat := _find_nearby_boat()
+		if nearby_boat != null and not is_mounted_on_boat():
+			if nearby_boat.has_method("try_mount"):
+				nearby_boat.try_mount(self)
+				_show_message("Te subiste al bote. (E para bajar)")
+			return
+		# Crafteo general desactivado: ahora se hace con NPCs (clic derecho).
+
+	# Dirección de movimiento según entrada WASD.
+	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	var direction: Vector3 = (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+
+	# Si está montado en caballo, moverse más rápido.
+	if mounted_animal != null and is_instance_valid(mounted_animal):
+		_update_mounted(delta, direction)
+		_update_survival(delta, false)
+		_update_crosshair()
+		_update_hud()
+		return
+
+	# Correr solo si hay stamina y hay movimiento.
+	var wants_run: bool = Input.is_action_pressed("run") and direction != Vector3.ZERO and stamina > 0.5
+	var current_speed: float = run_speed if wants_run else speed
+
+	# Aplicamos movimiento horizontal.
+	if direction != Vector3.ZERO:
+		velocity.x = direction.x * current_speed
+		velocity.z = direction.z * current_speed
+	else:
+		# Frenado suave cuando no hay entrada.
+		velocity.x = move_toward(velocity.x, 0.0, speed)
+		velocity.z = move_toward(velocity.z, 0.0, speed)
+
+	# Actualizar hambre y stamina.
+	_update_survival(delta, wants_run)
+
+	_update_player_animation(direction, wants_run)
+	_update_crosshair()
+	move_and_slide()
+	_update_hud()
+
+# Actualiza hambre, stamina y daño por hambre.
+func _update_survival(delta: float, is_running: bool) -> void:
+	# El hambre baja con el tiempo.
+	hunger = maxf(hunger - hunger_drain_per_second * delta, 0.0)
+
+	# Stamina: baja al correr, regenera al no correr.
+	if is_running:
+		stamina = maxf(stamina - stamina_drain_per_second * delta, 0.0)
+	else:
+		stamina = minf(stamina + stamina_regen_per_second * delta, max_stamina)
+
+	# Si el hambre llega a 0, el jugador recibe daño.
+	if hunger <= 0.0:
+		apply_damage(starvation_damage_per_second * delta)
+
+# Gestiona selección de hotbar por teclas 1-9.
+func _handle_hotbar_input() -> void:
+	for i in range(9):
+		var action_name := "hotbar_%d" % (i + 1)
+		if Input.is_action_just_pressed(action_name):
+			selected_slot = i
+			_bow_charging = false
+			_bow_charge_time = 0.0
+			_reset_bow_draw_visual()
+			_show_message("Seleccionado: %s (%d)" % [_slot_display_name(hotbar_slots[selected_slot]), get_item_count(hotbar_slots[selected_slot])])
+			_update_hud()
+			_update_held_rod_visibility()
+
+# Devuelve nombre legible de un item.
+func _slot_display_name(item_id: String) -> String:
+	if item_id == "":
+		return "Vac?o"
+	var db_name := ItemDatabase.get_item_name(item_id)
+	if db_name != "" and db_name != item_id:
+		return db_name
+	match item_id:
+		"bayas": return "Bayas"
+		"hongos": return "Hongos"
+		"carne_cruda": return "Carne cruda"
+		"carne_cocida": return "Carne cocida"
+		"antorcha": return "Antorcha"
+		"fibra": return "Fibra"
+		"palo": return "Palo"
+		"cuerda": return "Cuerda"
+		"cana_pescar": return "Caña de pescar"
+		"hueso": return "Hueso"
+		"trigo": return "Trigo"
+		"zanahoria": return "Zanahoria"
+		"madera": return "Madera"
+		_:
+			# Nombre de pez capturado.
+			if fish_info.has(item_id):
+				return String(fish_info[item_id].get("name", item_id))
+			return item_id
+
+# Ataque/minado básico (clic izquierdo).
+func _try_attack() -> void:
+	if _attack_timer > 0.0:
+		return
+	_attack_timer = attack_cooldown
+
+	# Reproducir animación de golpe/puño.
+	_attack_anim_timer = 0.45
+	_play_player_anim(["Punch", "Attack", "Melee", "Swing", "Hit", "punch", "attack"])
+
+	# Si apunta a un bloque colocado, romperlo.
+	var placer := get_tree().get_first_node_in_group("block_placer")
+	if placer != null and placer.has_method("try_break_target") and placer.try_break_target():
+		return
+
+	# Raycast desde la cámara hacia adelante.
+	var origin: Vector3 = camera.global_position
+	var dir: Vector3 = -camera.global_transform.basis.z
+	# En 3ra persona la cámara está detrás del jugador, así que ampliamos alcance.
+	var range := attack_range
+	if _third_person:
+		range = attack_range + camera.position.z + 1.0
+		origin = global_position + Vector3(0, 1.2, 0)
+	var end: Vector3 = origin + dir * range
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, end)
+	query.exclude = [self]
+	var result: Dictionary = space.intersect_ray(query)
+	if result.is_empty():
+		_show_message("Golpe al aire")
+		return
+
+	var collider: Object = result.get("collider")
+	if collider == null:
+		return
+	if not collider.has_method("take_damage"):
+		_show_message("Eso no se puede golpear")
+		return
+
+	var selected_tool := String(hotbar_slots[selected_slot])
+	var damage := attack_damage
+	var used_tool := false
+
+	# Enemigos/animales: combate normal.
+	var is_enemy := collider is Node and ((collider as Node).is_in_group("enemy"))
+	var is_animal := collider is Node and ((collider as Node).is_in_group("animal"))
+
+	if is_enemy or is_animal:
+		var tool_damage := ItemDatabase.get_tool_damage(selected_tool)
+		if tool_damage > 0.0:
+			damage = maxf(attack_damage, tool_damage * 6.0)
+			used_tool = ItemDatabase.is_tool_item(selected_tool)
+		collider.take_damage(damage, self)
+		_show_message("Golpeaste al objetivo")
+	else:
+		# Objetos del mundo: requieren herramienta.
+		var is_wood := collider is Node and ((collider as Node).is_in_group("tree_node"))
+		var is_mineral := collider is Node and ((collider as Node).is_in_group("mineral_node"))
+
+		if is_wood:
+			# Madera/troncos: hacha (o mano más lento).
+			if ItemDatabase.is_axe(selected_tool):
+				damage = attack_damage * ItemDatabase.get_mining_multiplier(selected_tool)
+				used_tool = true
+			elif ItemDatabase.is_pickaxe(selected_tool):
+				damage = attack_damage * 0.8
+				used_tool = true
+			else:
+				damage = attack_damage * 0.6
+			collider.take_damage(damage, self)
+			_show_message("Golpeaste la madera")
+		elif is_mineral:
+			# Minerales: requiere pico.
+			if not ItemDatabase.is_pickaxe(selected_tool):
+				_show_message("Necesitas un pico para picar este mineral.")
+				return
+			damage = attack_damage * ItemDatabase.get_mining_multiplier(selected_tool)
+			used_tool = true
+			collider.take_damage(damage, self)
+			_show_message("Picaste el mineral")
+		else:
+			# Cualquier otro objeto con colisión/daño: pico para romper.
+			if ItemDatabase.is_pickaxe(selected_tool):
+				damage = attack_damage * ItemDatabase.get_mining_multiplier(selected_tool)
+				used_tool = true
+			elif ItemDatabase.is_axe(selected_tool):
+				damage = attack_damage * ItemDatabase.get_mining_multiplier(selected_tool) * 0.7
+				used_tool = true
+			else:
+				# Permitir mano, pero lento.
+				damage = attack_damage * 0.5
+			collider.take_damage(damage, self)
+			_show_message("Golpeaste el objeto")
+
+	# Gastar durabilidad de herramienta usada.
+	if used_tool:
+		_consume_tool_durability(selected_tool)
+
+# Consume durabilidad de una herramienta.
+func _consume_tool_durability(item_id: String) -> void:
+	var max_dur := ItemDatabase.get_durability(item_id)
+	if max_dur <= 0:
+		return
+	if not tool_durability.has(item_id):
+		tool_durability[item_id] = max_dur
+	tool_durability[item_id] = int(tool_durability[item_id]) - 1
+	if int(tool_durability[item_id]) <= 0:
+		tool_durability.erase(item_id)
+		add_item(item_id, -1)
+		_show_message("%s se rompió." % _slot_display_name(item_id))
+	_update_hud()
+
+# Usa item / coloca / interactúa (clic derecho).
+func _try_use_or_place() -> void:
+	# Primero intentamos interactuar con una fogata cercana.
+	var campfire := _find_nearby_campfire()
+	if campfire != null and campfire.has_method("interact"):
+		campfire.interact(self)
+		return
+
+	# Montar animal cercano (caballo domesticado).
+	var mount := _find_nearby_mount()
+	if mount != null:
+		_mount(mount)
+		return
+
+	var item_id: String = hotbar_slots[selected_slot]
+
+	# Modo construcción rápida: confirmar estructura.
+	var sb := get_tree().get_first_node_in_group("structure_builder")
+	if sb != null and bool(sb.get("active")):
+		if sb.has_method("confirm_build"):
+			sb.confirm_build()
+		return
+
+	# Si el item seleccionado es un bloque construible, colocarlo.
+	var placer := get_tree().get_first_node_in_group("block_placer")
+	if placer != null and placer.has_method("is_buildable_item") and placer.is_buildable_item(item_id):
+		if placer.has_method("try_place_selected"):
+			placer.try_place_selected()
+		return
+
+	# Si el item seleccionado es un bote, colocarlo en el agua.
+	if item_id == "bote":
+		_try_place_boat()
+		return
+
+	# Si el item seleccionado es caña de pescar, iniciar pesca.
+	if item_id == "cana_pescar":
+		_try_start_fishing()
+		return
+
+	# Si el item seleccionado es antorcha, la colocamos.
+	if item_id == "antorcha":
+		_place_torch()
+		return
+
+	# Comer comida con clic derecho (ya que E abre crafteo).
+	if item_id == "bayas" or item_id == "hongos" or item_id == "carne_cocida" or item_id == "carne_cruda" or item_id == "zanahoria" or item_id == "carne_dragon":
+		_try_consume_selected()
+		return
+
+	_show_message("Nada que hacer con %s (clic der)" % _slot_display_name(item_id))
+
+# Intenta consumir el item seleccionado (comida) o craftear.
+func _try_consume_selected() -> void:
+	var item_id: String = hotbar_slots[selected_slot]
+
+	# Crafteo por selección (cuerda/caña).
+	if item_id == "cuerda" or item_id == "cana_pescar":
+		_try_craft_selected(item_id)
+		_update_hud()
+		return
+
+	if get_item_count(item_id) <= 0:
+		# Mensaje útil para crafteo.
+		if item_id == "cuerda":
+			_show_message("Sin cuerda. Consigue fibra y pulsa E para craftear (2 fibra = 1 cuerda).")
+		elif item_id == "cana_pescar":
+			_show_message("Sin caña. Pulsa E para craftear (2 palos + 2 cuerdas).")
+		else:
+			_show_message("No tienes %s" % _slot_display_name(item_id))
+		return
+
+	# Solo alimentos.
+	if not (item_id == "bayas" or item_id == "hongos" or item_id == "carne_cocida" or item_id == "carne_cruda" or item_id == "zanahoria" or item_id == "carne_dragon"):
+		_show_message("No puedes comer eso.")
+		return
+
+	if item_id == "bayas":
+		health = minf(health + 10.0, max_health)
+		hunger = minf(hunger + 20.0, max_hunger)
+		add_item("bayas", -1)
+		_show_message("Comiste bayas (+vida +hambre)")
+	elif item_id == "hongos":
+		health = minf(health + 6.0, max_health)
+		hunger = minf(hunger + 12.0, max_hunger)
+		add_item("hongos", -1)
+		_show_message("Comiste hongos (+vida +hambre)")
+	elif item_id == "carne_cocida":
+		health = minf(health + 20.0, max_health)
+		hunger = minf(hunger + 35.0, max_hunger)
+		add_item("carne_cocida", -1)
+		_show_message("Comiste carne cocida (+vida +hambre)")
+	elif item_id == "carne_cruda":
+		health = minf(health + 5.0, max_health)
+		hunger = minf(hunger + 10.0, max_hunger)
+		add_item("carne_cruda", -1)
+		_show_message("Comiste carne cruda (+poca vida/hambre)")
+	elif item_id == "zanahoria":
+		health = minf(health + 4.0, max_health)
+		hunger = minf(hunger + 15.0, max_hunger)
+		add_item("zanahoria", -1)
+		_show_message("Comiste zanahoria (+hambre)")
+	elif item_id == "carne_dragon":
+		health = max_health
+		hunger = max_hunger
+		add_item("carne_dragon", -1)
+		_show_message("Comiste carne de dragón (vida y hambre al máximo)")
+
+	_update_hud()
+
+# Coloca una antorcha frente al jugador.
+func _place_torch() -> void:
+	if get_item_count("antorcha") <= 0:
+		_show_message("No tienes antorchas")
+		return
+
+	# Raycast para encontrar superficie.
+	var origin: Vector3 = camera.global_position
+	var dir: Vector3 = -camera.global_transform.basis.z
+	var end: Vector3 = origin + dir * 5.0
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, end)
+	query.exclude = [self]
+	var result: Dictionary = space.intersect_ray(query)
+	if result.is_empty():
+		_show_message("Apunta a una superficie para colocar la antorcha")
+		return
+
+	var pos: Vector3 = result.get("position") + Vector3(0, 0.1, 0)
+	var torch_scene: PackedScene = load("res://scenes/Torch.tscn")
+	if torch_scene == null:
+		_show_message("No se pudo cargar la antorcha")
+		return
+	var torch := torch_scene.instantiate()
+	torch.global_position = pos
+	get_tree().current_scene.add_child(torch)
+	add_item("antorcha", -1)
+	_show_message("Antorcha colocada")
+
+	# Registrar en GameManager para bloquear spawns.
+	var gm := get_tree().get_first_node_in_group("game_manager")
+	if gm != null and gm.has_method("register_torch"):
+		gm.register_torch(pos)
+
+# Comprueba si hay un animal salvaje cercano compatible con la comida.
+func _has_tame_target_nearby(food_id: String) -> bool:
+	for a in get_tree().get_nodes_in_group("animal"):
+		if a == null or not is_instance_valid(a):
+			continue
+		if not (a is Node3D):
+			continue
+		if bool(a.get("is_tamed")):
+			continue
+		if String(a.get("tame_food")) != food_id:
+			continue
+		if global_position.distance_to(a.global_position) <= 5.0:
+			return true
+	return false
+
+# Busca una fogata cercana para interactuar.
+func _find_nearby_campfire() -> Node:
+	var campfires := get_tree().get_nodes_in_group("campfire")
+	for c in campfires:
+		if c is Node3D and global_position.distance_to(c.global_position) < 3.0:
+			return c
+	return null
+
+# Aplica daño al jugador.
+# Alias para compatibilidad con enemigos/proyectiles.
+func take_damage(amount: float, _attacker: Node = null) -> void:
+	apply_damage(amount)
+
+func apply_damage(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	if _hurt_timer > 0.0:
+		return
+	health = maxf(health - amount, 0.0)
+	_hurt_timer = 0.25
+	_update_hud()
+	if health <= 0.0:
+		_die()
+
+# Cura al jugador.
+func heal(amount: float) -> void:
+	health = minf(health + amount, max_health)
+	_update_hud()
+
+# Mata al jugador y aplica respawn.
+func _die() -> void:
+	if is_dead:
+		return
+	is_dead = true
+	velocity = Vector3.ZERO
+	_show_message("Has muerto.")
+	# Mostrar pantalla de GAME OVER.
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("show_game_over"):
+		hud.show_game_over()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+# Llamado por HUD (botón Reaparecer).
+func respawn_player() -> void:
+	# Pierde parte del inventario (la mitad de cada stack).
+	for key in inventory.keys():
+		var current: int = int(inventory[key])
+		if current > 1:
+			inventory[key] = ceili(float(current) / 2.0)
+		else:
+			inventory[key] = 0
+
+	# Restaura stats básicos.
+	health = max_health
+	hunger = max_hunger * 0.7
+	stamina = max_stamina
+
+	# Respawn en punto inicial.
+	var gm := get_tree().get_first_node_in_group("game_manager")
+	var spawn_pos := Vector3(8, 40, 8)
+	if gm != null and "spawn_position" in gm:
+		spawn_pos = gm.spawn_position
+	global_position = spawn_pos
+	velocity = Vector3.ZERO
+	_spawned = false # Forzar recolocación segura sobre terreno.
+	is_dead = false
+	_update_hud()
+
+# Añade o quita cantidad de un item.
+# A?ade o quita cantidad de un item.
+# Si es recogida (+), intenta asignarlo a un slot vac?o del HUD.
+# Si el HUD est? lleno, queda en inventario (mochila).
+func add_item(item_id: String, amount: int) -> void:
+	if not inventory.has(item_id):
+		inventory[item_id] = 0
+
+	var current := int(inventory[item_id])
+	var max_stack := 99
+	if amount > 0:
+		var space := max_stack - current
+		var to_add := mini(amount, maxi(space, 0))
+		if to_add <= 0:
+			_show_message("Stack lleno (máx %d): %s" % [max_stack, _slot_display_name(item_id)])
+			return
+		inventory[item_id] = current + to_add
+		_ensure_item_in_hotbar(item_id)
+		# Inicializar durabilidad si es herramienta nueva.
+		if not tool_durability.has(item_id):
+			var max_dur := ItemDatabase.get_durability(item_id)
+			if max_dur > 0:
+				tool_durability[item_id] = max_dur
+		if to_add < amount:
+			_show_message("Inventario lleno para %s (máx %d)." % [_slot_display_name(item_id), max_stack])
+	else:
+		inventory[item_id] = maxi(current + amount, 0)
+		if int(inventory[item_id]) <= 0:
+			# Si se agotó, liberar slot del HUD.
+			_clear_item_from_hotbar_if_empty(item_id)
+			if tool_durability.has(item_id):
+				tool_durability.erase(item_id)
+
+	_update_hud()
+
+# Asigna item a un slot vac?o si no est? ya en hotbar.
+func _ensure_item_in_hotbar(item_id: String) -> void:
+	if hotbar_slots.has(item_id):
+		return
+	for i in range(hotbar_slots.size()):
+		if String(hotbar_slots[i]) == "":
+			hotbar_slots[i] = item_id
+			return
+	# Si no hay espacio, se queda solo en inventario.
+
+# Quita item del hotbar si su cantidad es 0.
+func _clear_item_from_hotbar_if_empty(item_id: String) -> void:
+	if get_item_count(item_id) > 0:
+		return
+	for i in range(hotbar_slots.size()):
+		if String(hotbar_slots[i]) == item_id:
+			hotbar_slots[i] = ""
+			return
+
+# Devuelve la cantidad de un item.
+func get_item_count(item_id: String) -> int:
+	return int(inventory.get(item_id, 0))
+
+# Actualiza el color de la mira si hay objetivo en rango.
+func _update_crosshair() -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud == null or not hud.has_method("set_crosshair_target"):
+		return
+	var in_range := false
+
+	# Raycast desde la c?mara hacia adelante.
+	var origin: Vector3 = camera.global_position
+	var dir: Vector3 = -camera.global_transform.basis.z
+	var range := attack_range
+	if _third_person:
+		range = attack_range + camera.position.z + 1.0
+		origin = global_position + Vector3(0, 1.2, 0)
+	var end: Vector3 = origin + dir * range
+	var world := get_world_3d()
+	if world == null:
+		hud.set_crosshair_target(false)
+		return
+	var space: PhysicsDirectSpaceState3D = world.direct_space_state
+	if space == null:
+		hud.set_crosshair_target(false)
+		return
+
+	var query := PhysicsRayQueryParameters3D.create(origin, end)
+	query.exclude = [self]
+	var result: Dictionary = space.intersect_ray(query)
+	if not result.is_empty():
+		var collider: Object = result.get("collider")
+		if collider != null and collider.has_method("take_damage"):
+			in_range = true
+
+	hud.set_crosshair_target(in_range)
+
+# Abre/cierra el panel de crafteo (E).
+func _toggle_crafting_ui() -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud == null:
+		return
+	var panel := hud.get_node_or_null("CraftingPanel")
+	if panel == null:
+		return
+	var opened := false
+	if panel.has_method("toggle_panel"):
+		opened = panel.toggle_panel()
+	else:
+		panel.visible = not panel.visible
+		opened = panel.visible
+	if opened and panel.has_method("refresh_recipes"):
+		panel.refresh_recipes()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
+
+# Abre/cierra el inventario (B).
+func _toggle_inventory() -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud == null or not hud.has_method("toggle_inventory"):
+		return
+	_inventory_open = hud.toggle_inventory()
+	if hud.has_method("update_inventory"):
+		hud.update_inventory(inventory, hotbar_slots)
+	# Mostrar mouse al abrir inventario.
+	if _inventory_open:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# Equipa un item del inventario al HUD/hotbar.
+func equip_item_to_hotbar(item_id: String) -> void:
+	if get_item_count(item_id) <= 0:
+		_show_message("No tienes ese item.")
+		return
+	# Si ya está en hotbar, solo seleccionarlo.
+	for i in range(hotbar_slots.size()):
+		if String(hotbar_slots[i]) == item_id:
+			selected_slot = i
+			_update_hud()
+			_show_message("%s ya estaba en el HUD." % _slot_display_name(item_id))
+			return
+	# Usar slot seleccionado si está vacío, si no buscar vacío.
+	var target := selected_slot
+	if String(hotbar_slots[target]) != "":
+		var empty_idx := -1
+		for i in range(hotbar_slots.size()):
+			if String(hotbar_slots[i]) == "":
+				empty_idx = i
+				break
+		if empty_idx != -1:
+			target = empty_idx
+	# Asignar (si reemplaza, el item anterior queda en mochila/inventario).
+	hotbar_slots[target] = item_id
+	selected_slot = target
+	_update_hud()
+	_show_message("%s movido al HUD (slot %d)." % [_slot_display_name(item_id), target + 1])
+
+# Quita un item del HUD/hotbar (queda en inventario/mochila).
+func unequip_item_from_hotbar(item_id: String) -> void:
+	var found := false
+	for i in range(hotbar_slots.size()):
+		if String(hotbar_slots[i]) == item_id:
+			hotbar_slots[i] = ""
+			found = true
+	if found:
+		_update_hud()
+		_show_message("%s quitado del HUD (sigue en mochila)." % _slot_display_name(item_id))
+	else:
+		_show_message("Ese item no está en el HUD.")
+
+# Equipa un item a un slot específico del hotbar (drag & drop).
+func equip_item_to_hotbar_slot(item_id: String, slot_index: int) -> void:
+	if get_item_count(item_id) <= 0:
+		return
+	if slot_index < 0 or slot_index >= hotbar_slots.size():
+		equip_item_to_hotbar(item_id)
+		return
+	# Si ya está en otro slot, quitarlo de ahí (swap/move simple).
+	for i in range(hotbar_slots.size()):
+		if i != slot_index and String(hotbar_slots[i]) == item_id:
+			hotbar_slots[i] = ""
+	hotbar_slots[slot_index] = item_id
+	selected_slot = slot_index
+	_update_hud()
+
+# Mueve/swap entre slots del hotbar.
+func move_hotbar_slot(from_idx: int, to_idx: int) -> void:
+	if from_idx < 0 or from_idx >= hotbar_slots.size():
+		return
+	if to_idx < 0 or to_idx >= hotbar_slots.size():
+		return
+	if from_idx == to_idx:
+		return
+	var tmp = hotbar_slots[to_idx]
+	hotbar_slots[to_idx] = hotbar_slots[from_idx]
+	hotbar_slots[from_idx] = tmp
+	selected_slot = to_idx
+	_update_hud()
+
+# Quita un slot del hotbar por índice.
+func unequip_hotbar_slot(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= hotbar_slots.size():
+		return
+	var item_id := String(hotbar_slots[slot_index])
+	if item_id == "":
+		return
+	hotbar_slots[slot_index] = ""
+	_update_hud()
+	_show_message("%s quitado del HUD (sigue en mochila)." % _slot_display_name(item_id))
+
+func _update_hud() -> void:
+	_update_held_rod_visibility()
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud == null:
+		return
+	if hud.has_method("update_stats"):
+		hud.update_stats(health, hunger, stamina)
+	if hud.has_method("update_hotbar"):
+		hud.update_hotbar(hotbar_slots, selected_slot, inventory)
+	if hud.has_method("update_inventory"):
+		hud.update_inventory(inventory, hotbar_slots)
+	if hud.has_method("update_info"):
+		hud.update_info("")
+
+# Muestra mensaje en HUD.
+func _show_message(text: String) -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("show_message"):
+		hud.show_message(text)
+
+# Busca un caballo domesticado cercano para montar.
+func _find_nearby_mount() -> Node3D:
+	for a in get_tree().get_nodes_in_group("pet"):
+		if a == null or not is_instance_valid(a):
+			continue
+		if not (a is Node3D):
+			continue
+		if a.has_method("is_mountable") and a.is_mountable():
+			if global_position.distance_to(a.global_position) <= 2.5:
+				return a
+	return null
+
+# Monta un caballo.
+func _mount(animal: Node3D) -> void:
+	mounted_animal = animal
+	if animal.has_method("set_mounted"):
+		animal.set_mounted(true)
+	_show_message("Montaste a %s (clic der para bajar)" % String(animal.get("pet_name")))
+
+# Desmonta del caballo.
+func _dismount() -> void:
+	if mounted_animal != null and is_instance_valid(mounted_animal):
+		if mounted_animal.has_method("set_mounted"):
+			mounted_animal.set_mounted(false)
+		global_position = mounted_animal.global_position + Vector3(1.0, 1.0, 0.0)
+	mounted_animal = null
+	velocity = Vector3.ZERO
+	_show_message("Te bajaste de la montura")
+
+# Actualiza movimiento montado.
+func _update_mounted(_delta: float, direction: Vector3) -> void:
+	if mounted_animal == null or not is_instance_valid(mounted_animal):
+		mounted_animal = null
+		return
+	var mount_speed: float = 10.0
+	var mount_vel := direction * mount_speed
+	mounted_animal.velocity.x = mount_vel.x
+	mounted_animal.velocity.z = mount_vel.z
+	# El jugador sigue al caballo.
+	global_position = mounted_animal.global_position + Vector3(0, 1.2, 0)
+	velocity = Vector3.ZERO
+
+# Inicia la pesca si se cumplen condiciones.
+func set_mounted_boat(boat: Node) -> void:
+	mounted_boat = boat
+
+func is_mounted_on_boat() -> bool:
+	return mounted_boat != null and is_instance_valid(mounted_boat)
+
+
+func _find_nearby_boat() -> Node3D:
+	var boats: Array = get_tree().get_nodes_in_group("boat")
+	var nearest: Node3D = null
+	var nearest_dist: float = 3.5
+	for b in boats:
+		if not (b is Node3D):
+			continue
+		var d := global_position.distance_to((b as Node3D).global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = b
+	return nearest
+
+func _find_nearby_npc() -> Node:
+	var npcs: Array = get_tree().get_nodes_in_group("npc")
+	var nearest: Node = null
+	var nearest_dist: float = 3.0
+	for n in npcs:
+		if n == null or not is_instance_valid(n):
+			continue
+		if not (n is Node3D):
+			continue
+		var d := global_position.distance_to((n as Node3D).global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = n
+	return nearest
+
+func _open_npc_crafting(npc: Node) -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud == null:
+		return
+	var panel := hud.get_node_or_null("CraftingPanel")
+	if panel == null:
+		return
+	var role := ""
+	var npc_name := "NPC"
+	if npc.has_method("get_role"):
+		role = String(npc.get_role())
+	if "npc_name" in npc:
+		npc_name = String(npc.npc_name)
+	if panel.has_method("open_for_role"):
+		panel.open_for_role(role, npc_name)
+	else:
+		panel.visible = true
+	_show_message("Hablaste con %s (%s)" % [npc_name, role])
+
+func _try_place_boat() -> void:
+	# Colocar bote solo en agua.
+	if get_item_count("bote") <= 0:
+		_show_message("No tienes bote.")
+		return
+	var cam := camera
+	if cam == null:
+		return
+	var origin: Vector3 = cam.global_position
+	var dir: Vector3 = -cam.global_transform.basis.z
+	var end: Vector3 = origin + dir * 12.0
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, end)
+	query.exclude = [self]
+	var result: Dictionary = space.intersect_ray(query)
+	var target_pos := end
+	if not result.is_empty():
+		target_pos = result.get("position", end)
+	# Validar agua por altura y bioma.
+	var sea_y := float(WorldGenerator.SEA_LEVEL)
+	var cm := get_tree().get_first_node_in_group("chunk_manager")
+	var gen: WorldGenerator = null
+	if cm != null and cm.has_method("get_generator"):
+		gen = cm.get_generator()
+	var is_water := false
+	if gen != null:
+		var surface_y := float(gen.get_height(int(floor(target_pos.x)), int(floor(target_pos.z))))
+		is_water = surface_y < sea_y - 0.5
+	else:
+		is_water = target_pos.y <= sea_y + 0.5
+	if not is_water:
+		_show_message("El bote solo se puede colocar en el agua.")
+		return
+
+	var boat := Node3D.new()
+	boat.set_script(load("res://scripts/boat.gd"))
+	get_tree().current_scene.add_child(boat)
+	boat.global_position = Vector3(target_pos.x, sea_y - 0.2, target_pos.z)
+	boat.rotation.y = rotation.y
+	add_item("bote", -1)
+	_show_message("Bote colocado.")
+
+func _start_bow_charge() -> void:
+	if get_item_count("arco") <= 0:
+		return
+	if get_item_count("flecha") <= 0:
+		_show_message("No tienes flechas. (flechas: %d)" % get_item_count("flecha"))
+		return
+	_bow_charging = true
+	_bow_charge_time = 0.0
+	_show_message("Cargando arco... (flechas: %d)" % get_item_count("flecha"))
+
+func _update_bow_draw_visual() -> void:
+	if _held_weapon_model == null or not is_instance_valid(_held_weapon_model):
+		return
+	if String(hotbar_slots[selected_slot]) != "arco":
+		return
+	var t := clampf(_bow_charge_time / BOW_MAX_CHARGE, 0.0, 1.0)
+	# Efecto simple de "tensar": estira y abre un poco el arco.
+	_held_weapon_model.scale = Vector3(0.7 + t * 0.15, 0.7 - t * 0.12, 0.7 + t * 0.05)
+	_held_weapon_model.position = Vector3(0.35 - t * 0.05, -0.35, -0.7 + t * 0.08)
+
+func _reset_bow_draw_visual() -> void:
+	if _held_weapon_model == null or not is_instance_valid(_held_weapon_model):
+		return
+	if String(hotbar_slots[selected_slot]) != "arco":
+		return
+	_held_weapon_model.scale = Vector3(0.7, 0.7, 0.7)
+	_held_weapon_model.position = Vector3(0.35, -0.35, -0.7)
+
+func _release_bow_shot() -> void:
+	if not _bow_charging:
+		return
+	_bow_charging = false
+	_reset_bow_draw_visual()
+	if String(hotbar_slots[selected_slot]) != "arco":
+		return
+	if get_item_count("flecha") <= 0:
+		_show_message("No tienes flechas.")
+		return
+
+	var charge_ratio := clampf(_bow_charge_time / BOW_MAX_CHARGE, 0.15, 1.0)
+	_bow_charge_time = 0.0
+
+	# Disparar flecha.
+	var arrow_script = load("res://scripts/arrow_projectile.gd")
+	if arrow_script == null:
+		_show_message("No se pudo disparar la flecha.")
+		return
+	var arrow := Area3D.new()
+	arrow.set_script(arrow_script)
+	get_tree().current_scene.add_child(arrow)
+
+	var origin: Vector3 = camera.global_position
+	var dir: Vector3 = -camera.global_transform.basis.z
+	if dir.length() < 0.001:
+		dir = -global_transform.basis.z
+	arrow.global_position = origin + dir * 1.0
+
+	var speed := lerpf(12.0, 42.0, charge_ratio)
+	var dmg := lerpf(8.0, 22.0, charge_ratio)
+	if arrow.has_method("setup"):
+		arrow.setup(dir, speed, dmg, self)
+	else:
+		arrow.direction = dir
+		arrow.speed = speed
+		arrow.damage = dmg
+
+	add_item("flecha", -1)
+	_consume_tool_durability("arco")
+	_show_message("Flecha disparada (carga %.0f%%)" % (charge_ratio * 100.0))
+
+func _try_start_fishing() -> void:
+	if get_item_count("cana_pescar") <= 0:
+		_show_message("Necesitas una ca?a de pescar (crafteala con 2 palos + 2 cuerdas)")
+		return
+	var fishing := get_tree().get_first_node_in_group("fishing_system")
+	if fishing == null or not fishing.has_method("start_fishing"):
+		_show_message("Sistema de pesca no disponible")
+		return
+	fishing.start_fishing(self)
+
+# Registra informaci?n de un pez capturado (para mostrar nombre/valor).
+func register_fish_info(item_id: String, info: Dictionary) -> void:
+	fish_info[item_id] = info
+
+# Intenta craftear un item seg?n la selecci?n actual.
+func _try_craft_selected(item_id: String) -> bool:
+	match item_id:
+		"cuerda":
+			# Cuerda: se hace con fibra de hierba (2 fibras = 1 cuerda).
+			if get_item_count("fibra") < 2:
+				_show_message("Necesitas 2 fibras para craftear cuerda")
+				return true
+			add_item("fibra", -2)
+			add_item("cuerda", 1)
+			_show_message("Crafteaste 1 cuerda (2 fibra)")
+			return true
+		"cana_pescar":
+			# Ca?a de pescar: 2 palos + 2 cuerdas.
+			if get_item_count("cana_pescar") >= 1:
+				_show_message("Ya tienes una ca?a de pescar")
+				return true
+			if get_item_count("palo") < 2 or get_item_count("cuerda") < 2:
+				_show_message("Necesitas 2 palos + 2 cuerdas para la ca?a")
+				return true
+			add_item("palo", -2)
+			add_item("cuerda", -2)
+			add_item("cana_pescar", 1)
+			_show_message("Crafteaste una ca?a de pescar")
+			return true
+		_:
+			return false
+
+# Intenta colocar al jugador sobre la superficie del terreno generado.
+
+# Items de prueba para crafteo (quitar luego).
+func _give_test_items() -> void:
+	var kit := {
+		"madera": 20,
+		"tablas": 30,
+		"palo": 30,
+		"piedra": 30,
+		"hierro": 20,
+		"fibra": 20,
+		"cuerda": 10,
+		"carbon": 10,
+		"arena": 20,
+	}
+	for k in kit.keys():
+		# Dar solo si no tiene suficiente (para no duplicar en recargas).
+		var need := int(kit[k])
+		var have := get_item_count(String(k))
+		if have < need:
+			add_item(String(k), need - have)
+	_show_message("Kit de prueba de crafteo añadido al inventario.")
+
+func _try_spawn() -> void:
+	var chunk_manager := get_tree().get_first_node_in_group("chunk_manager")
+	if chunk_manager == null:
+		return
+	# Esperamos a que el chunk de la posición actual esté cargado (con colisión).
+	if not chunk_manager.has_method("is_chunk_loaded_at"):
+		return
+	if not chunk_manager.is_chunk_loaded_at(global_position):
+		return
+	# Accedemos al generador para calcular la altura de spawn.
+	if not chunk_manager.has_method("get_generator"):
+		return
+	var gen: WorldGenerator = chunk_manager.get_generator()
+	if gen == null:
+		return
+
+	var wx: int = int(floor(global_position.x))
+	var wz: int = int(floor(global_position.z))
+	var surface_y: int = gen.get_height(wx, wz)
+	# Colocamos al jugador un poco por encima de la superficie.
+	global_position = Vector3(global_position.x, float(surface_y + 3), global_position.z)
+	_spawned = true
+	velocity = Vector3.ZERO
+	_give_test_items()
+	# Reaplicar kit tras cargar save (el save puede sobrescribir inventario).
+	get_tree().create_timer(2.0).timeout.connect(_give_test_items)
+	_update_hud()
+
+
+var _collision_debug_enabled: bool = false
+var _collision_debug_timer: float = 0.0
+
+# Muestra/oculta mallas de colisi?n en rojo (debug).
+func _toggle_collision_debug() -> void:
+	_collision_debug_enabled = not _collision_debug_enabled
+	if _collision_debug_enabled:
+		_collision_debug_timer = 0.0
+		_show_collision_debug()
+		_show_message("Debug colisiones: ON (F4)")
+	else:
+		_hide_collision_debug()
+		_show_message("Debug colisiones: OFF")
+
+func _hide_collision_debug() -> void:
+	var nodes := get_tree().get_nodes_in_group("collision_debug_mesh")
+	for n in nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+
+func _show_collision_debug() -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	_add_collision_debug_recursive(root)
+
+func _add_collision_debug_recursive(node: Node) -> void:
+	if node is CollisionShape3D:
+		_create_debug_mesh_for_shape(node)
+	for child in node.get_children():
+		_add_collision_debug_recursive(child)
+
+func _create_debug_mesh_for_shape(col: CollisionShape3D) -> void:
+	if col.shape == null:
+		return
+	# Evitar duplicados.
+	if col.has_node("CollisionDebugMesh"):
+		return
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = "CollisionDebugMesh"
+	mesh_instance.add_to_group("collision_debug_mesh")
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.1, 0.1, 0.35)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var mesh: Mesh = null
+	var shape = col.shape
+	if shape is BoxShape3D:
+		var bm := BoxMesh.new()
+		bm.size = shape.size
+		mesh = bm
+	elif shape is SphereShape3D:
+		var sm := SphereMesh.new()
+		sm.radius = shape.radius
+		sm.height = shape.radius * 2.0
+		mesh = sm
+	elif shape is CapsuleShape3D:
+		var cm := CapsuleMesh.new()
+		cm.radius = shape.radius
+		cm.height = shape.height
+		mesh = cm
+	elif shape is CylinderShape3D:
+		var cym := CylinderMesh.new()
+		cym.top_radius = shape.radius
+		cym.bottom_radius = shape.radius
+		cym.height = shape.height
+		mesh = cym
+	elif shape is ConcavePolygonShape3D:
+		# Malla de colisi?n (terreno/objetos): mostrar como wireframe rojo.
+		var faces: PackedVector3Array = shape.get_faces()
+		if faces.is_empty():
+			mesh_instance.queue_free()
+			return
+		var arr_mesh := ArrayMesh.new()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = faces
+		arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh = arr_mesh
+	elif shape is ConvexPolygonShape3D:
+		var pts: PackedVector3Array = shape.points
+		if pts.is_empty():
+			mesh_instance.queue_free()
+			return
+		# Representaci?n simple con caja envolvente.
+		var aabb := AABB(pts[0], Vector3.ZERO)
+		for p in pts:
+			aabb = aabb.expand(p)
+		var bm2 := BoxMesh.new()
+		bm2.size = aabb.size
+		mesh = bm2
+		mesh_instance.position = aabb.get_center()
+	else:
+		# Fallback: cubo peque?o.
+		var bm3 := BoxMesh.new()
+		bm3.size = Vector3(0.5, 0.5, 0.5)
+		mesh = bm3
+
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = mat
+	col.add_child(mesh_instance)
+
+
+# Configura linterna (luz + modelo).
+func _setup_held_rod() -> void:
+	if camera == null:
+		return
+	if not ResourceLoader.exists(FISHING_ROD_MODEL_PATH):
+		return
+	var scene: PackedScene = load(FISHING_ROD_MODEL_PATH)
+	if scene == null:
+		return
+	_held_rod_model = scene.instantiate()
+	_held_rod_model.name = "HeldFishingRod"
+	camera.add_child(_held_rod_model)
+	_held_rod_model.position = Vector3(0.35, -0.35, -0.75)
+	_held_rod_model.rotation_degrees = Vector3(-15, 180, 0)
+	_held_rod_model.scale = Vector3(0.8, 0.8, 0.8)
+	_held_rod_model.visible = false
+
+func _update_held_rod_visibility() -> void:
+	if _held_rod_model == null:
+		# aún puede actualizar arma
+		pass
+	var selected := String(hotbar_slots[selected_slot])
+	if _held_rod_model != null:
+		_held_rod_model.visible = (selected == "cana_pescar")
+	_update_held_weapon_model(selected)
+
+func _update_held_weapon_model(selected: String) -> void:
+	if camera == null:
+		return
+	# Si equipa arco y está en 3ra persona, volver a 1ra.
+	if selected == "arco" and _third_person:
+		_third_person = false
+		camera.position = Vector3.ZERO
+		if _flashlight_model != null and is_instance_valid(_flashlight_model):
+			_flashlight_model.visible = _flashlight_enabled and not _third_person
+		_show_message("Con el arco solo puedes usar 1ra persona.")
+	# Si ya está el modelo correcto, nada.
+	if selected == _held_weapon_item and _held_weapon_model != null and is_instance_valid(_held_weapon_model):
+		return
+	# Quitar modelo anterior.
+	if _held_weapon_model != null and is_instance_valid(_held_weapon_model):
+		_held_weapon_model.queue_free()
+	_held_weapon_model = null
+	_held_weapon_item = ""
+
+	if not WEAPON_MODELS.has(selected):
+		return
+	var path := String(WEAPON_MODELS[selected])
+	if not ResourceLoader.exists(path):
+		return
+	var scene: PackedScene = load(path)
+	if scene == null:
+		return
+	_held_weapon_model = scene.instantiate()
+	_held_weapon_item = selected
+	camera.add_child(_held_weapon_model)
+	# Posición base estilo mano derecha.
+	_held_weapon_model.position = Vector3(0.38, -0.45, -0.75)
+	_held_weapon_model.rotation_degrees = Vector3(-20, 200, 0)
+	_held_weapon_model.scale = Vector3(0.7, 0.7, 0.7)
+	# Ajustes por tipo.
+	match selected:
+		"espada_grande":
+			_held_weapon_model.position = Vector3(0.42, -0.55, -0.85)
+			_held_weapon_model.scale = Vector3(0.8, 0.8, 0.8)
+		"lanza":
+			_held_weapon_model.position = Vector3(0.45, -0.55, -0.9)
+			_held_weapon_model.rotation_degrees = Vector3(-70, 200, 0)
+			_held_weapon_model.scale = Vector3(0.8, 0.8, 0.8)
+		"daga":
+			_held_weapon_model.scale = Vector3(0.6, 0.6, 0.6)
+		"arco":
+			_held_weapon_model.position = Vector3(0.35, -0.35, -0.7)
+			_held_weapon_model.rotation_degrees = Vector3(0, -90, 0)
+			_held_weapon_model.scale = Vector3(0.7, 0.7, 0.7)
+		"pico_madera", "pico_piedra", "pico_hierro":
+			_held_weapon_model.rotation_degrees = Vector3(-35, 200, 0)
+		"hacha_madera", "hacha_piedra":
+			_held_weapon_model.rotation_degrees = Vector3(-35, 200, 0)
+
+func _setup_flashlight() -> void:
+	if camera == null:
+		return
+
+	_flashlight = SpotLight3D.new()
+	_flashlight.name = "Flashlight"
+	_flashlight.light_color = Color(1.0, 0.95, 0.8)
+	_flashlight.light_energy = 4.0
+	_flashlight.spot_range = 45.0
+	_flashlight.spot_angle = 55.0
+	_flashlight.shadow_enabled = false
+	_flashlight.visible = false
+	camera.add_child(_flashlight)
+	_flashlight.position = Vector3(0.25, -0.35, -0.7)
+
+	# Modelo de linterna (si existe).
+	if ResourceLoader.exists(FLASHLIGHT_MODEL_PATH):
+		var scene: PackedScene = load(FLASHLIGHT_MODEL_PATH)
+		if scene != null:
+			_flashlight_model = scene.instantiate()
+			_flashlight_model.name = "FlashlightModel"
+			camera.add_child(_flashlight_model)
+			# Posici?n/rotaci?n para simular que la sostiene en la mano.
+			_flashlight_model.position = Vector3(0.28, -0.55, -0.55)
+			_flashlight_model.rotation_degrees = Vector3(-10, 20, 0)
+			_flashlight_model.scale = Vector3(0.35, 0.35, 0.35)
+			_flashlight_model.visible = false
+
+	# Conectar a ciclo d?a/noche para auto-encendido.
+	var day_night := get_tree().get_first_node_in_group("day_night")
+	if day_night != null and day_night.has_signal("night_changed"):
+		if not day_night.night_changed.is_connected(_on_night_changed_flashlight):
+			day_night.night_changed.connect(_on_night_changed_flashlight)
+		# Estado inicial.
+		if "is_night" in day_night:
+			_on_night_changed_flashlight(bool(day_night.is_night))
+
+# Se llama cuando cambia d?a/noche.
+func _on_night_changed_flashlight(is_night_now: bool) -> void:
+	if is_night_now:
+		# Auto encender de noche (si el jugador no la apag? manualmente).
+		if not _flashlight_manual_off:
+			_set_flashlight(true)
+	else:
+		# De d?a se apaga y se resetea override manual.
+		_flashlight_manual_off = false
+		_set_flashlight(false)
+
+# Toggle manual con F.
+func _toggle_flashlight_manual() -> void:
+	_flashlight_enabled = not _flashlight_enabled
+	_flashlight_manual_off = not _flashlight_enabled
+	_set_flashlight(_flashlight_enabled)
+	_show_message("Linterna: " + ("encendida" if _flashlight_enabled else "apagada"))
+
+# Aplica estado de linterna.
+func _set_flashlight(enabled: bool) -> void:
+	_flashlight_enabled = enabled
+	if _flashlight != null:
+		_flashlight.visible = enabled
+	if _flashlight_model != null:
+		_flashlight_model.visible = enabled and not _third_person

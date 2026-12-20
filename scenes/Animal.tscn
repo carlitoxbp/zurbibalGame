@@ -1,0 +1,38 @@
+[gd_scene load_steps=4 format=3]
+
+; Animal domesticable (lobo, cerdo, oveja, gallina, caballo).
+
+[ext_resource type="Script" path="res://scripts/animal.gd" id="1_animal"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_animal"]
+size = Vector3(0.8, 0.8, 1.0)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_animal"]
+size = Vector3(0.8, 0.8, 1.0)
+
+[node name="Animal" type="CharacterBody3D"]
+script = ExtResource("1_animal")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+mesh = SubResource("BoxMesh_animal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+shape = SubResource("BoxShape3D_animal")
+
+; Etiqueta 3D para mostrar nombre/estado del animal.
+[node name="NameLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)
+billboard = 1
+text = "Animal"
+font_size = 28
+outline_size = 6
+
+; Icono de tipo (animal).
+[node name="TypeIcon" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+billboard = 1
+pixel_size = 0.003
+texture_filter = 0
+modulate = Color(1, 1, 1, 1)

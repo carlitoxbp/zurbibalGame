@@ -1,0 +1,25 @@
+﻿# Godot 4
+.godot/
+*.translation
+
+# Mono/.NET
+.mono/
+data_*/
+
+# Builds / exportados
+/build/
+/bin/
+/dist/
+*.exe
+*.pck
+*.zip
+
+# Temporales
+_tmp.py
+_*.py
+*.tmp
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

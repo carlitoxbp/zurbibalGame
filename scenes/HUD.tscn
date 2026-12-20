@@ -1,0 +1,355 @@
+[gd_scene load_steps=4 format=3]
+
+; HUD del jugador: barras de vida, hambre, stamina, pesca y mascotas.
+
+[ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://scripts/crafting_ui.gd" id="2_craft"]
+[ext_resource type="Script" path="res://scripts/construction_ui.gd" id="3_build"]
+
+[node name="HUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+; Contenedor con margen para las barras.
+[node name="MarginContainer" type="MarginContainer" parent="."]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 420.0
+offset_bottom = 260.0
+
+; Lista vertical de barras e información.
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HealthLabel" type="Label" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+text = "Vida"
+
+[node name="HealthBar" type="ProgressBar" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="HungerLabel" type="Label" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+text = "Hambre"
+
+[node name="HungerBar" type="ProgressBar" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="StaminaLabel" type="Label" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+text = "Stamina"
+
+[node name="StaminaBar" type="ProgressBar" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+; Texto de inventario/estado.
+[node name="InfoLabel" type="Label" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+text = "Inventario: -"
+
+; Barra de domesticación.
+[node name="TamingLabel" type="Label" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+text = "Domesticación: -"
+
+[node name="TamingBar" type="ProgressBar" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+max_value = 100.0
+value = 0.0
+show_percentage = false
+
+; Mensaje temporal (centro inferior).
+[node name="MessageLabel" type="Label" parent="."]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -160.0
+offset_right = 320.0
+offset_bottom = -130.0
+horizontal_alignment = 1
+text = ""
+
+; Panel del minijuego de pesca (barra con zona verde y cursor).
+[node name="FishingPanel" type="Control" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = 120.0
+offset_right = 220.0
+offset_bottom = 190.0
+
+[node name="FishingLabel" type="Label" parent="FishingPanel"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 440.0
+offset_bottom = 24.0
+horizontal_alignment = 1
+text = "¡Mordida! Pulsa clic izquierdo en la zona verde"
+
+[node name="BarBG" type="ColorRect" parent="FishingPanel"]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 30.0
+offset_right = 420.0
+offset_bottom = 58.0
+color = Color(0.15, 0.15, 0.15, 0.9)
+
+; Zona verde donde hay que acertar.
+[node name="TargetZone" type="ColorRect" parent="FishingPanel/BarBG"]
+layout_mode = 0
+offset_left = 120.0
+offset_top = 0.0
+offset_right = 180.0
+offset_bottom = 28.0
+color = Color(0.2, 0.9, 0.2, 0.8)
+
+; Cursor que se mueve por la barra.
+[node name="Cursor" type="ColorRect" parent="FishingPanel/BarBG"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = -4.0
+offset_right = 6.0
+offset_bottom = 32.0
+color = Color(1, 0.9, 0.2, 1)
+
+; Panel de mascotas (nombre, salud, alimentar/revivir).
+[node name="PetsPanel" type="PanelContainer" parent="."]
+offset_left = 980.0
+offset_top = 16.0
+offset_right = 1264.0
+offset_bottom = 260.0
+
+[node name="PetsVBox" type="VBoxContainer" parent="PetsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="PetsTitle" type="Label" parent="PetsPanel/PetsVBox"]
+layout_mode = 2
+text = "Mascotas (Esc para usar botones)"
+
+[node name="PetsList" type="VBoxContainer" parent="PetsPanel/PetsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+
+
+; Punto de mira (crosshair) para apuntar mejor.
+[node name="Crosshair" type="Label" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -10.0
+offset_top = -14.0
+offset_right = 10.0
+offset_bottom = 14.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 24
+text = "+"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+; Hotbar inferior estilo Minecraft.
+[node name="HotbarPanel" type="PanelContainer" parent="."]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -340.0
+offset_top = -126.0
+offset_right = 340.0
+offset_bottom = -58.0
+
+[node name="HotbarHBox" type="HBoxContainer" parent="HotbarPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+
+; Inventario (mochila) - se abre con B.
+[node name="InventoryPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -210.0
+offset_right = 320.0
+offset_bottom = 210.0
+
+[node name="InventoryVBox" type="VBoxContainer" parent="InventoryPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InventoryTitle" type="Label" parent="InventoryPanel/InventoryVBox"]
+layout_mode = 2
+text = "Inventario (B para cerrar)"
+horizontal_alignment = 1
+
+[node name="InventoryScroll" type="ScrollContainer" parent="InventoryPanel/InventoryVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="InventoryList" type="VBoxContainer" parent="InventoryPanel/InventoryVBox/InventoryScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+
+; Men? de pausa.
+[node name="PausePanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -140.0
+offset_top = -90.0
+offset_right = 140.0
+offset_bottom = 90.0
+
+[node name="PauseVBox" type="VBoxContainer" parent="PausePanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PauseTitle" type="Label" parent="PausePanel/PauseVBox"]
+layout_mode = 2
+text = "Pausa"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="PausePanel/PauseVBox"]
+layout_mode = 2
+text = "Continuar"
+
+[node name="MenuButton" type="Button" parent="PausePanel/PauseVBox"]
+layout_mode = 2
+text = "Volver al men? de inicio"
+
+[node name="QuitButton" type="Button" parent="PausePanel/PauseVBox"]
+layout_mode = 2
+text = "Salir"
+
+
+; Panel de crafteo (E).
+[node name="CraftingPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -220.0
+offset_right = 260.0
+offset_bottom = 220.0
+script = ExtResource("2_craft")
+
+[node name="CraftingVBox" type="VBoxContainer" parent="CraftingPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleLabel" type="Label" parent="CraftingPanel/CraftingVBox"]
+layout_mode = 2
+text = "Crafteo (E para cerrar)"
+horizontal_alignment = 1
+
+[node name="FeedbackLabel" type="Label" parent="CraftingPanel/CraftingVBox"]
+layout_mode = 2
+text = "Selecciona una receta para fabricar."
+autowrap_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="CraftingPanel/CraftingVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RecipeList" type="VBoxContainer" parent="CraftingPanel/CraftingVBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+
+; UI de construcci?n r?pida.
+[node name="ConstructionPanel" type="PanelContainer" parent="."]
+visible = false
+offset_left = 16.0
+offset_top = 300.0
+offset_right = 420.0
+offset_bottom = 390.0
+script = ExtResource("3_build")
+
+[node name="VBox" type="VBoxContainer" parent="ConstructionPanel"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="ConstructionPanel/VBox"]
+layout_mode = 2
+text = "Construcci?n r?pida"
+
+[node name="InfoLabel" type="Label" parent="ConstructionPanel/VBox"]
+layout_mode = 2
+text = ""
+autowrap_mode = 2
+
+[node name="ShapeLabel" type="Label" parent="ConstructionPanel/VBox"]
+layout_mode = 2
+text = ""
+autowrap_mode = 2
+
+
+; Pantalla de muerte.
+[node name="GameOverPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -120.0
+offset_right = 220.0
+offset_bottom = 120.0
+
+[node name="GameOverVBox" type="VBoxContainer" parent="GameOverPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="GameOverTitle" type="Label" parent="GameOverPanel/GameOverVBox"]
+layout_mode = 2
+text = "GAME OVER"
+horizontal_alignment = 1
+
+[node name="GameOverText" type="Label" parent="GameOverPanel/GameOverVBox"]
+layout_mode = 2
+text = "Acabas de morir. ¿Quieres volver a aparecer?"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="RespawnButton" type="Button" parent="GameOverPanel/GameOverVBox"]
+layout_mode = 2
+text = "Reaparecer"
+
+[node name="MenuButton" type="Button" parent="GameOverPanel/GameOverVBox"]
+layout_mode = 2
+text = "Volver al menú de inicio"

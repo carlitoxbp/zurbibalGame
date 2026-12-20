@@ -1,0 +1,166 @@
+[gd_scene format=3 uid="uid://dlahqblxgdcb0"]
+
+[ext_resource type="Script" uid="uid://ckwhiygborq28" path="res://scripts/day_night_cycle.gd" id="1_daynight"]
+[ext_resource type="Script" uid="uid://4y8jvgauaj05" path="res://scripts/terrain_manager.gd" id="2_chunkmgr"]
+[ext_resource type="PackedScene" path="res://scenes/Player.tscn" id="3_player"]
+[ext_resource type="Script" uid="uid://bgutw4imcfqlw" path="res://scripts/game_manager.gd" id="4_gamemgr"]
+[ext_resource type="PackedScene" path="res://scenes/HUD.tscn" id="5_hud"]
+[ext_resource type="Script" uid="uid://ca6lps3uaasvk" path="res://scripts/spawn_manager.gd" id="6_spawnmgr"]
+[ext_resource type="Script" uid="uid://qjorgel22hbn" path="res://scripts/boss_spawner.gd" id="7_bossspawn"]
+[ext_resource type="PackedScene" path="res://scenes/Campfire.tscn" id="8_campfire"]
+[ext_resource type="PackedScene" path="res://scenes/Pickup.tscn" id="9_pickup"]
+[ext_resource type="Script" uid="uid://cmtn876egu2ny" path="res://scripts/fishing_system.gd" id="10_fishing"]
+[ext_resource type="Script" uid="uid://tars7b46wssv" path="res://scripts/taming_system.gd" id="11_taming"]
+[ext_resource type="Script" uid="uid://dfk7m43yajcg2" path="res://scripts/animal_spawner.gd" id="12_animals"]
+[ext_resource type="Script" uid="uid://ylp1ve66tesl" path="res://scripts/save_system.gd" id="13_save"]
+[ext_resource type="Script" uid="uid://dutpn6ufiqveu" path="res://scripts/mineral_spawner.gd" id="14_mineral_spawner"]
+[ext_resource type="PackedScene" path="res://scenes/MineralNode.tscn" id="15_mineral_node"]
+[ext_resource type="Script" uid="uid://cwky0m4fuyiv5" path="res://scripts/tree_spawner.gd" id="17_tree_spawner"]
+[ext_resource type="Script" uid="uid://brmmfgf5wbjxo" path="res://scripts/nature_prop_spawner.gd" id="18_nature_prop_spawner"]
+[ext_resource type="Script" uid="uid://dsf4yxfjdhhfn" path="res://scripts/block_placer.gd" id="19_block_placer"]
+[ext_resource type="Script" uid="uid://c6lhpkujediwl" path="res://scripts/structure_builder.gd" id="20_structure_builder"]
+[ext_resource type="Script" uid="uid://b0mem7croumt2" path="res://scripts/network_players.gd" id="21_network_players"]
+[ext_resource type="Script" uid="uid://d2yyn2oapxfil" path="res://scripts/npc_spawner.gd" id="22_npc_spawner"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
+ground_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 2
+ambient_light_color = Color(0.7, 0.75, 0.85, 1)
+ambient_light_sky_contribution = 0.7
+ambient_light_energy = 0.35
+tonemap_mode = 2
+
+[node name="Main" type="Node3D" unique_id=1741861879]
+
+[node name="GameManager" type="Node" parent="." unique_id=1051484116]
+script = ExtResource("4_gamemgr")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=524452698]
+environment = SubResource("Environment_main")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1422363171]
+transform = Transform3D(-0.8660254, -0.4330127, 0.25000003, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 20, 0)
+shadow_enabled = true
+script = ExtResource("1_daynight")
+
+[node name="ChunkManager" type="Node3D" parent="." unique_id=1088810219]
+script = ExtResource("2_chunkmgr")
+
+[node name="SpawnManager" type="Node" parent="." unique_id=504368563]
+script = ExtResource("6_spawnmgr")
+
+[node name="BossSpawner" type="Node" parent="." unique_id=1899295669]
+script = ExtResource("7_bossspawn")
+
+[node name="FishingSystem" type="Node" parent="." unique_id=746814366]
+script = ExtResource("10_fishing")
+
+[node name="TamingSystem" type="Node" parent="." unique_id=1357641983]
+script = ExtResource("11_taming")
+
+[node name="AnimalSpawner" type="Node" parent="." unique_id=2016971135]
+script = ExtResource("12_animals")
+
+[node name="SaveSystem" type="Node" parent="." unique_id=629319792]
+script = ExtResource("13_save")
+
+[node name="MineralSpawner" type="Node" parent="." unique_id=644160274]
+script = ExtResource("14_mineral_spawner")
+
+[node name="TreeSpawner" type="Node" parent="." unique_id=125314101]
+script = ExtResource("17_tree_spawner")
+
+[node name="NaturePropSpawner" type="Node" parent="." unique_id=1133837713]
+script = ExtResource("18_nature_prop_spawner")
+
+[node name="HUD" parent="." unique_id=724682480 instance=ExtResource("5_hud")]
+
+[node name="NetworkPlayers" type="Node3D" parent="." unique_id=461926571]
+script = ExtResource("21_network_players")
+player_scene = ExtResource("3_player")
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="NetworkPlayers" unique_id=1818419565]
+spawn_path = NodePath("..")
+
+[node name="Campfire" parent="." unique_id=1310592532 instance=ExtResource("8_campfire")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 40, 10)
+
+[node name="BerryPickup1" parent="." unique_id=1832852613 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 40, 8)
+amount = 3
+
+[node name="BerryPickup2" parent="." unique_id=240286603 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 40, 13)
+amount = 3
+
+[node name="MushroomPickup1" parent="." unique_id=38742881 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 40, 14)
+item_id = "hongos"
+amount = 2
+
+[node name="MushroomPickup2" parent="." unique_id=821497264 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 40, 6)
+item_id = "hongos"
+amount = 2
+
+[node name="RawMeatPickup" parent="." unique_id=453176015 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 40, 12)
+item_id = "carne_cruda"
+amount = 2
+
+[node name="FiberPickup1" parent="." unique_id=2070247291 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 40, 10)
+item_id = "fibra"
+amount = 2
+
+[node name="StickPickup1" parent="." unique_id=888762727 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 40, 6)
+item_id = "palo"
+amount = 2
+
+[node name="BonePickup1" parent="." unique_id=1964913033 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 40, 12)
+item_id = "hueso"
+amount = 2
+
+[node name="WheatPickup1" parent="." unique_id=1607572338 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 40, 9)
+item_id = "trigo"
+amount = 4
+
+[node name="CarrotPickup1" parent="." unique_id=6433815 instance=ExtResource("9_pickup")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 40, 15)
+item_id = "zanahoria"
+amount = 2
+
+[node name="MineralIron1" parent="." unique_id=1044204290 instance=ExtResource("15_mineral_node")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 40, 11)
+
+[node name="MineralGold1" parent="." unique_id=222161305 instance=ExtResource("15_mineral_node")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 40, 13)
+mineral_type = "oro"
+
+[node name="MineralCopper1" parent="." unique_id=1530949473 instance=ExtResource("15_mineral_node")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 40, 16)
+mineral_type = "cobre"
+
+[node name="MineralDiamond1" parent="." unique_id=407786235 instance=ExtResource("15_mineral_node")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 40, 9)
+mineral_type = "diamante"
+
+[node name="BlockPlacer" type="Node3D" parent="." unique_id=441498222]
+script = ExtResource("19_block_placer")
+
+[node name="StructureBuilder" type="Node3D" parent="." unique_id=469247160]
+script = ExtResource("20_structure_builder")
+
+[node name="NPCSpawner" type="Node" parent="." unique_id=1640252899]
+script = ExtResource("22_npc_spawner")

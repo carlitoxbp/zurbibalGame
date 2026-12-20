@@ -1,0 +1,41 @@
+[gd_scene load_steps=4 format=3]
+
+; Escena del jugador en primera persona.
+; Usa CharacterBody3D para movimiento con colisiones.
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
+
+; Forma de colisión cápsula para el jugador.
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.35
+height = 1.7
+
+[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_sync"]
+properties/0/path = NodePath(".:position")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:rotation")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath(".:player_name")
+properties/2/spawn = true
+properties/2/replication_mode = 1
+
+; Nodo raíz del jugador.
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1_player")
+
+; Colisión del cuerpo del jugador.
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+; Cámara en primera persona (a la altura de los ojos).
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+current = true
+
+
+; Sincronización multiplayer.
+[node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
+replication_config = SubResource("SceneReplicationConfig_sync")
