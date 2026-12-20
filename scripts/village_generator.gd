@@ -284,9 +284,9 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 			var tmp = candidates[i]
 			candidates[i] = candidates[j]
 			candidates[j] = tmp
-		# Ordenar por prioridad.
+		# Priorizar talleres que faltan, luego casas, luego caminos.
 		candidates.sort_custom(func(a: String, b: String) -> bool:
-			return _part_priority(a) < _part_priority(b)
+			return _part_priority_for_need(a, placed) < _part_priority_for_need(b, placed)
 		)
 		for part_path in candidates:
 			if placed.size() >= max_buildings:
@@ -304,6 +304,10 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 		# Si no se pudo colocar, simplemente se descarta el conector.
 		if not placed_ok:
 			pass
+
+	# Fallback: asegurar casas/talleres visibles alrededor del centro.
+	if placed.size() < 8:
+		_add_fallback_buildings(placed, center, gen)
 
 	for p in placed:
 		(layout["parts"] as Array).append({
@@ -325,10 +329,85 @@ func _part_priority(path: String) -> int:
 		return 2
 	return 3
 
+func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
+	var needed := [PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA, PART_CASA_PEQUENA, PART_CASA_GRANDE, PART_CASA_PEQUENA]
+	# Quitar los que ya existen.
+	var filtered: Array[String] = []
+	for path in needed:
+		if _can_use_part(path, placed):
+			filtered.append(path)
+	needed = filtered
+
+	var offsets := [
+		Vector3(10, 0, 0), Vector3(-10, 0, 0), Vector3(0, 0, 10), Vector3(0, 0, -10),
+		Vector3(10, 0, 10), Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(-10, 0, -10),
+		Vector3(16, 0, 0), Vector3(-16, 0, 0), Vector3(0, 0, 16), Vector3(0, 0, -16)
+	]
+	var oi := 0
+	for path in needed:
+		var placed_ok := false
+		var tries := 0
+		while not placed_ok and tries < offsets.size():
+			var off: Vector3 = offsets[(oi + tries) % offsets.size()]
+			tries += 1
+			var pos := center + off
+			var rot := float(_rng.randi_range(0, 3) * 90)
+			var part_data := _place_part_layout(path, pos, rot, gen)
+			if part_data.is_empty():
+				continue
+			var aabb: AABB = part_data.get("aabb", AABB())
+			if not _is_part_placement_valid_basic(aabb, placed, gen):
+				continue
+			# Aceptar.
+			part_data["aabb"] = aabb
+			placed.append(part_data)
+			placed_ok = true
+			oi += 1
+		if placed.size() >= max_buildings:
+			break
+
+func _is_part_placement_valid_basic(aabb: AABB, placed: Array[Dictionary], gen: WorldGenerator) -> bool:
+	for p in placed:
+		var other: AABB = p.get("aabb", AABB())
+		var a := aabb.grow(-0.2)
+		if a.intersects(other.grow(-0.2)):
+			return false
+	# Agua/pendiente suave.
+	var min_h := 99999.0
+	var max_h := -99999.0
+	for zi in range(3):
+		for xi in range(3):
+			var wx := aabb.position.x + (float(xi) / 2.0) * aabb.size.x
+			var wz := aabb.position.z + (float(zi) / 2.0) * aabb.size.z
+			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
+			if h <= WorldGenerator.SEA_LEVEL + 1:
+				return false
+			min_h = minf(min_h, h)
+			max_h = maxf(max_h, h)
+	if (max_h - min_h) > 5.5:
+		return false
+	return true
+
+func _part_priority_for_need(path: String, placed: Array[Dictionary]) -> int:
+	# Priorizar talleres faltantes para que la aldea tenga NPCs.
+	var has := {}
+	for p in placed:
+		has[String(p.get("path", ""))] = true
+	if path in [PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA] and not has.has(path):
+		return 0
+	if path in [PART_CASA_PEQUENA, PART_CASA_GRANDE]:
+		return 1
+	if path == PART_CAMINO_RECTO:
+		return 2
+	if path == PART_CAMINO_ESQUINA:
+		return 3
+	return 4
+
 func _candidates_for_connector(conn: Dictionary) -> Array[String]:
 	var t := String(conn.get("type", "path"))
 	if t == "path":
-		return [PART_CAMINO_RECTO, PART_CAMINO_RECTO, PART_CAMINO_ESQUINA, PART_CASA_PEQUENA, PART_CASA_GRANDE, PART_GRANJA, PART_HERRERIA, PART_CARPINTERIA]
+		# Mezcla de caminos y edificios para que no salgan solo caminos.
+		return [PART_CASA_PEQUENA, PART_CASA_GRANDE, PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA, PART_CAMINO_RECTO, PART_CAMINO_ESQUINA]
 	return [PART_CAMINO_RECTO]
 
 func _can_use_part(path: String, placed: Array[Dictionary]) -> bool:
@@ -406,7 +485,8 @@ func _try_fit_part_to_connector(part_path: String, conn: Dictionary, placed: Arr
 	var conn_type := String(conn.get("type", "path"))
 
 	# Intentar con cada conector de la pieza.
-	for lc in local_connectors:
+	for i in range(local_connectors.size()):
+		var lc: Dictionary = local_connectors[i]
 		if String(lc.get("type", "path")) != conn_type:
 			continue
 		# Rotación necesaria para que el conector local mire opuesto al conector existente.
@@ -430,13 +510,21 @@ func _try_fit_part_to_connector(part_path: String, conn: Dictionary, placed: Arr
 		if not _is_part_placement_valid(node, aabb, placed, gen):
 			continue
 
+		# Quitar el conector usado para no reabrirlo.
+		var new_connectors := _extract_connectors(node)
+		var filtered: Array[Dictionary] = []
+		for j in range(new_connectors.size()):
+			if j == i:
+				continue
+			filtered.append(new_connectors[j])
+
 		var data := {
 			"path": part_path,
 			"pos": node.position,
 			"rot_y": rot_y,
 			"size": node.get("size") if "size" in node else aabb.size,
 			"aabb": aabb,
-			"connectors": _extract_connectors(node),
+			"connectors": filtered,
 			"role": String(node.get("role")) if "role" in node else "ninguno",
 			"beds": int(node.get("beds")) if "beds" in node else 0,
 		}
@@ -570,6 +658,71 @@ func _instantiate_village(village: Dictionary) -> void:
 		# Debug.
 		if debug_draw:
 			_add_debug_for_part(inst)
+
+	# Decoraciones simples alrededor.
+	_spawn_village_decorations(container, village)
+
+func _spawn_village_decorations(container: Node3D, village: Dictionary) -> void:
+	var centerd: Dictionary = village.get("center", {})
+	var center := Vector3(float(centerd.get("x", 0)), float(centerd.get("y", 0)), float(centerd.get("z", 0)))
+	var gen := _get_generator()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _hash_seed(_get_world_seed(), int(center.x), int(center.z))
+	var count := rng.randi_range(6, 12)
+	for i in range(count):
+		var ang := rng.randf() * TAU
+		var dist := rng.randf_range(3.0, 12.0)
+		var pos := center + Vector3(cos(ang) * dist, 0, sin(ang) * dist)
+		if gen != null:
+			pos.y = float(gen.get_height(int(floor(pos.x)), int(floor(pos.z))))
+		var kind := rng.randi_range(0, 3)
+		var deco := Node3D.new()
+		deco.name = "Deco_%d" % i
+		container.add_child(deco)
+		deco.global_position = pos
+		match kind:
+			0:
+				# Caja
+				var box := CSGBox3D.new()
+				box.size = Vector3(0.8, 0.8, 0.8)
+				box.position = Vector3(0, 0.4, 0)
+				box.use_collision = true
+				var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.55,0.38,0.2); mat.roughness = 1.0
+				box.material = mat
+				deco.add_child(box)
+			1:
+				# Barril simple
+				var cyl := CSGCylinder3D.new()
+				cyl.radius = 0.45
+				cyl.height = 0.9
+				cyl.sides = 8
+				cyl.position = Vector3(0, 0.45, 0)
+				cyl.use_collision = true
+				var mat2 := StandardMaterial3D.new(); mat2.albedo_color = Color(0.45,0.28,0.15); mat2.roughness = 1.0
+				cyl.material = mat2
+				deco.add_child(cyl)
+			2:
+				# Poste de luz simple
+				var post := CSGBox3D.new()
+				post.size = Vector3(0.18, 2.2, 0.18)
+				post.position = Vector3(0, 1.1, 0)
+				var mat3 := StandardMaterial3D.new(); mat3.albedo_color = Color(0.35,0.25,0.15); mat3.roughness = 1.0
+				post.material = mat3
+				deco.add_child(post)
+				var lamp := CSGSphere3D.new()
+				lamp.radius = 0.25
+				lamp.position = Vector3(0, 2.2, 0)
+				var mat4 := StandardMaterial3D.new(); mat4.albedo_color = Color(1.0,0.9,0.6); mat4.emission_enabled = true; mat4.emission = Color(1.0,0.8,0.4); mat4.emission_energy_multiplier = 1.5
+				lamp.material = mat4
+				deco.add_child(lamp)
+			_:
+				# Saco
+				var sack := CSGSphere3D.new()
+				sack.radius = 0.45
+				sack.position = Vector3(0, 0.35, 0)
+				var mat5 := StandardMaterial3D.new(); mat5.albedo_color = Color(0.62,0.56,0.42); mat5.roughness = 1.0
+				sack.material = mat5
+				deco.add_child(sack)
 
 func _add_support_platform(part: Node3D) -> void:
 	var gen := _get_generator()
