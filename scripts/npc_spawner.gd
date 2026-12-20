@@ -4,6 +4,7 @@ extends Node
 @export var spawn_radius: float = 6.0
 
 func _ready() -> void:
+	add_to_group("npc_spawner")
 	call_deferred("_spawn_npcs")
 
 func _spawn_npcs() -> void:
@@ -31,6 +32,17 @@ func _spawn_npc(npc_name: String, role: String, model_path: String, pos: Vector3
 	# Ajustar a altura de terreno.
 	var y := _get_ground_y(pos)
 	npc.global_position = Vector3(pos.x, y + 0.1, pos.z)
+
+# API usada por VillageGenerator.
+func spawn_npc_at(npc_name: String, role: String, model_path: String, pos: Vector3) -> Node:
+	# Evitar duplicado por rol.
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n != null and n.has_method("get_role") and String(n.get_role()) == role:
+			return n
+	_spawn_npc(npc_name, role, model_path, pos)
+	# Devolver el último NPC creado (aprox).
+	var npcs := get_tree().get_nodes_in_group("npc")
+	return npcs[npcs.size() - 1] if not npcs.is_empty() else null
 
 func _get_ground_y(pos: Vector3) -> float:
 	var cm := get_tree().get_first_node_in_group("chunk_manager")

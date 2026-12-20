@@ -398,6 +398,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_F4:
 			_toggle_collision_debug()
 
+		# Debug de aldeas (F10).
+		if event.keycode == KEY_F10:
+			_toggle_village_debug()
+
 		# Abrir/cerrar inventario.
 		if event.keycode == KEY_B:
 			_toggle_inventory()
@@ -1502,6 +1506,19 @@ func _toggle_collision_debug() -> void:
 	else:
 		_hide_collision_debug()
 		_show_message("Debug colisiones: OFF")
+
+func _toggle_village_debug() -> void:
+	var vg := get_tree().get_first_node_in_group("village_generator")
+	if vg == null:
+		_show_message("No hay VillageGenerator en la escena.")
+		return
+	if vg.has_method("toggle_debug"):
+		vg.toggle_debug()
+	var count := 0
+	for c in vg.get_children():
+		if String(c.name).begins_with("Village_"):
+			count += 1
+	_show_message("Debug aldeas alternado (total: %d). Ver consola." % count)
 
 func _hide_collision_debug() -> void:
 	var nodes := get_tree().get_nodes_in_group("collision_debug_mesh")

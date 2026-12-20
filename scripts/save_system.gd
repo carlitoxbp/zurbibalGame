@@ -28,6 +28,7 @@ func save_game() -> void:
 		"version": 1,
 		"pets": [],
 		"player": {},
+		"villages": [],
 	}
 
 	# Guardar mascotas.
@@ -36,6 +37,11 @@ func save_game() -> void:
 			continue
 		if pet.has_method("get_save_data"):
 			data["pets"].append(pet.get_save_data())
+
+	# Guardar aldeas generadas.
+	var vg := get_tree().get_first_node_in_group("village_generator")
+	if vg != null and vg.has_method("get_save_data"):
+		data["villages"] = vg.get_save_data()
 
 	# Guardar jugador (posición e inventario básico).
 	var player := get_tree().get_first_node_in_group("player")
@@ -78,6 +84,12 @@ func _load_game() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var data: Dictionary = parsed
+
+	# Cargar aldeas guardadas (antes de que el generador cree otras distintas).
+	var villages: Array = data.get("villages", [])
+	var vg := get_tree().get_first_node_in_group("village_generator")
+	if vg != null and vg.has_method("load_from_save_data"):
+		vg.load_from_save_data(villages)
 
 	# Cargar mascotas.
 	var pets: Array = data.get("pets", [])

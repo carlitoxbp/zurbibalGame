@@ -1,0 +1,70 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/village_part.gd" id="1_script"]
+
+[sub_resource type="StandardMaterial3D" id="mat_stone"]
+albedo_color = Color(0.55, 0.55, 0.58, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_wood"]
+albedo_color = Color(0.45, 0.30, 0.18, 1)
+roughness = 1.0
+
+[node name="PozoCentro" type="Node3D"]
+script = ExtResource("1_script")
+size = Vector3(8, 4, 8)
+beds = 0
+role = "ninguno"
+requiere_plano = true
+part_type = "center"
+
+[node name="Base" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
+use_collision = true
+size = Vector3(5, 0.5, 5)
+material = SubResource("mat_stone")
+
+[node name="Pozo" type="CSGCylinder3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+use_collision = true
+radius = 0.9
+height = 1.2
+sides = 8
+material = SubResource("mat_stone")
+
+[node name="PozoHueco" type="CSGCylinder3D" parent="Pozo"]
+operation = 2
+radius = 0.55
+height = 1.4
+sides = 8
+
+[node name="Poste" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+use_collision = true
+size = Vector3(0.25, 1.8, 0.25)
+material = SubResource("mat_wood")
+
+[node name="Techo" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+size = Vector3(2.0, 0.2, 2.0)
+material = SubResource("mat_wood")
+
+[node name="ConnectorN" type="Marker3D" parent="." groups=["village_connector"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
+metadata/connector_dir = Vector3(0, 0, -1)
+metadata/connector_type = "path"
+
+[node name="ConnectorS" type="Marker3D" parent="." groups=["village_connector"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)
+metadata/connector_dir = Vector3(0, 0, 1)
+metadata/connector_type = "path"
+
+[node name="ConnectorE" type="Marker3D" parent="." groups=["village_connector"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)
+metadata/connector_dir = Vector3(1, 0, 0)
+metadata/connector_type = "path"
+
+[node name="ConnectorW" type="Marker3D" parent="." groups=["village_connector"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 0)
+metadata/connector_dir = Vector3(-1, 0, 0)
+metadata/connector_type = "path"
