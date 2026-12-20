@@ -149,8 +149,10 @@ func _execute_console_command(cmd: String) -> void:
 			_cmd_give(parts)
 		"/heal":
 			_cmd_heal()
+		"/village":
+			_cmd_village()
 		"/help":
-			_log_console("Comandos: /spawn [slime|zombie|skeleton|boss_slime|dragon_boss|lobo|cerdo|oveja|gallina|caballo|tiburon|delfin|pez|mantaraya|ballena]  /give <item> <cantidad>  /heal")
+			_log_console("Comandos: /spawn [...]  /give <item> <cantidad>  /heal  /village")
 		_:
 			_log_console("Comando desconocido. Usa /help")
 
@@ -213,6 +215,18 @@ func _cmd_give(parts: Array) -> void:
 		_log_console("Dado: %s x%d" % [item_id, amount])
 	else:
 		_log_console("Jugador no soporta add_item.")
+
+func _cmd_village() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	var vg := get_tree().get_first_node_in_group("village_generator")
+	if vg == null:
+		_log_console("No hay VillageGenerator.")
+		return
+	if player != null and vg.has_method("debug_spawn_near"):
+		var ok = vg.debug_spawn_near((player as Node3D).global_position)
+		_log_console("Aldea debug: %s" % ("creada" if ok else "no se pudo crear"))
+	else:
+		_log_console("No se pudo ejecutar /village.")
 
 func _cmd_heal() -> void:
 	var player := get_tree().get_first_node_in_group("player")

@@ -4,8 +4,8 @@ extends Node3D
 # - Se integra después de generar chunks (sin modificar terrain_manager/world_generator).
 # - Genera aldeas en pradera/bosque, lejos del spawn y separadas entre sí.
 
-@export var village_cell_chunks: int = 10 # 1 intento de aldea por celda de NxN chunks
-@export var village_chance: float = 0.35 # Probabilidad por celda elegible
+@export var village_cell_chunks: int = 8 # 1 intento de aldea por celda de NxN chunks
+@export var village_chance: float = 0.75 # Probabilidad por celda elegible
 @export var min_distance_from_spawn: float = 80.0
 @export var min_distance_between_villages: float = 120.0
 @export var max_buildings: int = 10
@@ -152,26 +152,23 @@ func _try_generate_village_for_cell(cell: Vector2i) -> void:
 	if "CHUNK_SIZE" in cm:
 		chunk_size = int(cm.CHUNK_SIZE)
 
-	var cell_origin_chunk := Vector2i(cell.x * village_cell_chunks, cell.y * village_cell_chunks)
-	var center_chunk := cell_origin_chunk + Vector2i(village_cell_chunks / 2, village_cell_chunks / 2)
-	# Pequeño offset determinista.
-	center_chunk.x += _rng.randi_range(-2, 2)
-	center_chunk.y += _rng.randi_range(-2, 2)
-
-	var center := Vector3(center_chunk.x * chunk_size + chunk_size * 0.5, 0, center_chunk.y * chunk_size + chunk_size * 0.5)
 	var gen := _get_generator()
 	if gen == null:
 		return
 
-	# Asegurar que zona esté razonablemente cargada (chunk centro).
-	if not _is_chunk_loaded(center_chunk):
-		# Reintentar luego.
-		_pending_cells.append(cell)
-		return
-
-	# Validaciones de ubicación.
-	if not _is_valid_village_center(center, gen):
-		_generated_cells[key] = true # marcar para no reintentar infinito
+	var cell_origin_chunk := Vector2i(cell.x * village_cell_chunks, cell.y * village_cell_chunks)
+	var center := Vector3.ZERO
+	var found := false
+	# Probar varias posiciones dentro de la celda.
+	for _i in range(8):
+		var center_chunk := cell_origin_chunk + Vector2i(_rng.randi_range(1, village_cell_chunks - 2), _rng.randi_range(1, village_cell_chunks - 2))
+		var candidate := Vector3(center_chunk.x * chunk_size + chunk_size * 0.5, 0, center_chunk.y * chunk_size + chunk_size * 0.5)
+		if _is_valid_village_center(candidate, gen):
+			center = candidate
+			found = true
+			break
+	if not found:
+		_generated_cells[key] = true # no hay sitio válido en esta celda
 		return
 
 	# Marcar antes de instanciar para evitar duplicados.
@@ -221,7 +218,7 @@ func _is_valid_village_center(center: Vector3, gen: WorldGenerator) -> bool:
 		return false
 
 	# Planitud en radio.
-	if not _is_area_flat(center, 10, gen, 3.5):
+	if not _is_area_flat(center, 10, gen, 4.5):
 		return false
 
 	return true
@@ -689,7 +686,24 @@ func load_from_save_data(villages_data: Array) -> void:
 func toggle_debug() -> void:
 	debug_draw = not debug_draw
 	_refresh_debug()
-	print("[VillageGenerator] Debug aldeas: %s | aldeas=%d" % ["ON" if debug_draw else "OFF", _villages.size()])
+	print("[VillageGenerator] Debug aldeas: %s | aldeas=%d | celdas_generadas=%d | pendientes=%d | seed=%d" % ["ON" if debug_draw else "OFF", _villages.size(), _generated_cells.size(), _pending_cells.size(), _get_world_seed()])
+	if _villages.is_empty():
+		print("[VillageGenerator] No hay aldeas aún. Muévete para cargar chunks o espera al escaneo.")
+
+# Genera una aldea de prueba cerca de una posición (para debug).
+func debug_spawn_near(pos: Vector3) -> bool:
+	var gen := _get_generator()
+	if gen == null:
+		return false
+	var center := pos + Vector3(18, 0, 18)
+	var cell := Vector2i(9999, int(randf() * 1000))
+	var village := _build_village_layout(cell, center, gen)
+	if village.is_empty():
+		return false
+	_villages.append(village)
+	_instantiate_village(village)
+	print("[VillageGenerator] Aldea DEBUG generada cerca de %s" % str(center))
+	return true
 
 func _refresh_debug() -> void:
 	for c in _debug_root.get_children():
