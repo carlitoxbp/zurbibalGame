@@ -1,0 +1,278 @@
+RESUMEN DETALLADO DEL PROYECTO / TRABAJO REALIZADO
+=================================================
+
+Proyecto: Zurbibal
+Tipo: Prototipo sandbox/supervivencia low-poly
+Motor: Godot 4.3+ (Forward+)
+Lenguaje: GDScript
+Plataforma probada: Windows
+Ruta del proyecto: D:\proyectos\zurbibal
+Ejecutable Godot usado para comprobaciones: H:\Godot\Godot_v4.6.3-stable_win64_console.exe
+
+
+1) OBJETIVO GENERAL
+-------------------
+Construir e iterar un prototipo en Godot con:
+- Mundo procedural low-poly por chunks
+- Supervivencia (vida, hambre, stamina)
+- Inventario/HUD
+- Crafteo
+- Construcción
+- Animales/enemigos/boss
+- Pesca y bote
+- NPCs con crafteo por especialidad
+- Base multijugador ENet
+- Ajustes visuales/modelos/animaciones y correcciones de bugs
+
+
+2) TECNOLOGÍAS Y HERRAMIENTAS USADAS
+------------------------------------
+- Godot Engine 4.6.3 (Forward+) para ejecutar/comprobar el proyecto.
+- GDScript para toda la lógica.
+- Git (local) para control de versiones.
+- PowerShell / comandos de shell para inspección y edición automatizada puntual.
+- Formatos/assets importados en Godot: .tscn, .gd, .fbx, .glb, .png, .import, etc.
+
+Comprobación usada (sin errores de parseo en los chequeos realizados):
+- H:\Godot\Godot_v4.6.3-stable_win64_console.exe --headless --path "D:\proyectos\zurbibal" --editor --quit
+
+
+3) ESTRUCTURA DEL PROYECTO
+--------------------------
+- autoload/
+  - NetworkManager.gd
+- scenes/
+  - Main.tscn, StartMenu.tscn, HUD.tscn, Player.tscn, Enemy.tscn, Animal.tscn, Pickup.tscn, etc.
+- scripts/
+  - Lógica de jugador, mundo, HUD, crafteo, NPCs, enemigos, animales, pesca, bote, guardado, red, etc.
+- assets/
+  - Modelos y recursos importados (Quaternius, KayKit, icon pack, NPCs, armas, animales, dragón, etc.)
+- docs/
+  - Documentación del proyecto.
+
+
+4) SISTEMAS IMPLEMENTADOS / INTEGRADOS
+--------------------------------------
+
+4.1 Mundo y terreno
+- Terreno procedural por chunks (low-poly, no estilo voxel visible por bloques del terreno).
+- Biomas: pradera, bosque, playa, montaña, océano.
+- Semilla configurable/compartida.
+- Carga/descarga de chunks.
+- Generación con soporte de hilo (threaded) y colisiones.
+- Agua/mar visual para chunks de océano.
+
+Archivos clave:
+- scripts/world_generator.gd
+- scripts/terrain_manager.gd
+
+4.2 Jugador y supervivencia
+- Movimiento WASD, salto, correr.
+- Vida, hambre y stamina.
+- HUD con barras.
+- Consumo de comida por clic derecho.
+- Sistema de guardado/carga: user://savegame.json
+- Linterna (F).
+- Cambio de cámara 1ra/3ra persona (F5).
+- Debug de colisiones (F4).
+
+Archivos clave:
+- scripts/player.gd
+- scripts/hud.gd
+- scripts/save_system.gd
+- scenes/Player.tscn
+- scenes/HUD.tscn
+
+4.3 Inventario / hotbar
+- Hotbar de 9 slots.
+- Inventario tipo mochila en grid (9x3 = 27 slots).
+- Límite de stack: 99.
+- Arrastrar/soltar items entre hotbar e inventario.
+- El texto informativo de inventario bajo estamina fue quitado (se dejó vacío el info label).
+
+Archivos clave:
+- scripts/player.gd
+- scripts/hud.gd
+- scripts/drag_item_slot.gd
+
+4.4 Crafteo
+- Base de datos de items: scripts/item_database.gd
+- Sistema de recetas/crafteo: scripts/crafting_system.gd
+- UI de crafteo: scripts/crafting_ui.gd
+
+Se agregaron/ajustaron recetas e items (ejemplos):
+- Herramientas y armas.
+- Cebo (`cebo`: carne_cruda + cuerda).
+- Bote (`bote`: tablas + palos).
+- Flechas y arco.
+
+Cambio importante:
+- Se quitó el crafteo general al presionar E.
+- E ahora cierra el panel de crafteo si está abierto, o monta/baja bote según contexto.
+- El crafteo se hace interactuando con NPCs especializados.
+
+4.5 NPCs (nuevos) con crafteo por especialidad
+- NPCs agregados cerca del jugador al iniciar.
+- Interacción por clic derecho acercándose al NPC.
+- Cada NPC abre solo recetas de su rol.
+
+Roles y modelos usados (assets importados):
+- Herrero: assets/NPC/Worker by Quaternius - Yg2bQZO6Hj/Worker.fbx
+- Carpintero: assets/NPC/Hooded Adventurer by Quaternius - y9KWOVG21R/Medieval.fbx
+- Granjero: assets/NPC/Farmer by Quaternius - 7pn3R6hPvE/Farmer.fbx
+
+Roles -> recetas (configuración actual):
+- Herrero: pico_piedra, pico_hierro, hacha_piedra, espada, espada_grande, daga, lanza
+- Carpintero: tablas, palo, pico_madera, hacha_madera, bloque_tabla, bloque_madera, bote, arco, flecha
+- Granjero: cuerda, cana_pescar, cebo, antorcha, bloque_piedra_labrada, bloque_arena
+
+Animaciones NPC:
+- Reproduce Idle en loop (fallback por nombres de animación).
+- Al interactuar reproduce animación de interacción (Interact/Interect/Interaction/Talk/Wave/Pickup según disponibilidad).
+- Se corrigió el giro/volteo al interactuar (ya no se fuerza rotación hacia atrás).
+
+Archivos clave:
+- scripts/npc.gd
+- scripts/npc_spawner.gd
+- scenes/Main.tscn (NPCSpawner)
+
+4.6 Construcción
+- Modo construcción con G.
+- Vista previa (ghost) y validación.
+- Colocar/bloques con raycast.
+- Romper bloques colocados devuelve item.
+- Requiere herramienta adecuada para romper (pico/hacha según caso).
+
+Archivos clave:
+- scripts/block_placer.gd
+- scripts/structure_builder.gd
+- scripts/ghost_preview.gd
+- scripts/construction_ui.gd
+
+4.7 Combate, armas y proyectiles
+- Combate cuerpo a cuerpo.
+- Armas agregadas: espada, espada_grande, daga, lanza, arco, flecha.
+- Daño de hachas aumentado para mobs.
+- Arco:
+  - Cargar manteniendo clic derecho.
+  - Soltar para disparar.
+  - Más carga = más velocidad/daño.
+  - Consume flechas y durabilidad.
+  - Sin 3ra persona cuando el arco está equipado.
+  - Efecto visual simple de "tensar" el arco.
+- Flechas:
+  - Proyectil (scripts/arrow_projectile.gd).
+  - Dañan mobs (enemigos/animales), no minerales/árboles/bloques.
+  - Se clavan en superficies sólidas y se pueden recoger.
+  - Se ajustó orientación del modelo de flecha.
+
+Modelos de armas usados (ejemplos):
+- Medieval Weapons Pack by Quaternius (espada, espada grande, daga, lanza, arco, flecha)
+- KayKit RPG Tools (hachas/picos)
+
+4.8 Enemigos / bosses
+- Enemigos: slime, zombie, skeleton.
+- Boss slime.
+- Dragón boss:
+  - Vuelo, descenso/descanso, ataque en tierra, disparo de fuego en vuelo.
+  - Modelo usado: res://assets/Dragon/upload/Dragon2.glb
+
+Zombi (ajustes recientes):
+- Modelo nuevo importado (ruta FBX en assets de Quaternius Monster Pack).
+- Usa animación de movimiento tipo Running_Crawl (con fallbacks).
+- Velocidad reducida.
+- Se eliminó tinte verde que rompía la textura.
+- Se aplicó ajuste in-place para evitar desplazamiento/retroceso por root motion (bloqueo de posición y limpieza XZ de tracks de raíz en animaciones de movimiento).
+- Tamaño aumentado (escala ajustada a 1.2).
+
+Loot bosses:
+- Boss slime: drops aleatorios.
+- Dragón: diamantes, oro y carne_dragon (cura vida/hambre al máximo) + extra.
+
+Archivos clave:
+- scripts/enemy.gd
+- scripts/boss_spawner.gd
+- scripts/dragon_fire.gd (si aplica en proyecto)
+
+4.9 Animales / domesticación
+- Animales terrestres y acuáticos.
+- IA básica (deambular, huir, perseguir según tipo).
+- Lobo: temperamento aleatorio (dócil/agresivo). Agresivo muerde una vez y huye.
+- Caballo: dócil/domesticable, da patada si te acercas sin zanahoria.
+- Animales acuáticos solo en océano (tiburón, delfín, peces, mantarraya, ballena).
+- Tiburón agresivo en agua; fuera del agua no se mueven y reciben daño.
+
+Archivos clave:
+- scripts/animal.gd
+- scripts/animal_spawner.gd
+- scripts/taming_system.gd
+
+4.10 Pesca y bote
+- Sistema de pesca con minijuego.
+- Caña de pescar con modelo visible en mano.
+- Cebo (`cebo`) consumido al lanzar; atrae peces.
+- Bote colocable en agua y montable con E.
+
+Archivos clave:
+- scripts/fishing_system.gd
+- scripts/boat.gd
+- scripts/bobber.gd
+
+4.11 Multijugador (base ENet)
+- NetworkManager autoload.
+- Host/join/lobby básico.
+- Semilla compartida.
+- Replicación básica de jugadores.
+- No hay autoridad completa de servidor para combate/inventario/bloques.
+
+Archivos clave:
+- autoload/NetworkManager.gd
+- scripts/network_players.gd
+- scripts/start_menu.gd
+- scenes/StartMenu.tscn
+
+
+5) CAMBIOS RECIENTES IMPORTANTES (ESTA SESIÓN/ITERACIONES RECIENTES)
+--------------------------------------------------------------------
+- Se agregó modelo visible de caña de pescar en mano.
+- Se agregaron armas (espada, espada grande, daga, lanza, arco, flechas) y recetas.
+- Se implementó disparo con arco (carga por mantener clic derecho).
+- Se ajustó modelo/posición del arco y efecto visual de tensión.
+- Se hizo que flechas se claven y se puedan recoger; no dañan recursos/props.
+- Se agregó parpadeo rojo al recibir daño (enemigos y animales).
+- Se actualizaron modelos de armas al pack Medieval Weapons de Quaternius.
+- Se agregó loot especial al dragón (diamantes, oro, carne de dragón que cura todo).
+- Se implementaron NPCs de crafteo por rol (herrero/carpintero/granjero) con modelos animados.
+- Se cambió interacción de crafteo: ya no por E, sino por clic derecho sobre NPC cercano.
+- Se ajustó zombi (modelo, animación Running_Crawl, velocidad, textura, in-place, tamaño).
+- Se quitaron bloques de exhibición decorativos de Main.tscn.
+- Se quitó el texto de inventario bajo la estamina.
+
+
+6) DOCUMENTACIÓN CREADA
+-----------------------
+- README.md
+- docs/CONTROLES_Y_SISTEMAS.md
+- docs/DESARROLLO.md
+- docs/RESUMEN_TRABAJO_DETALLADO.txt (este archivo)
+
+
+7) CONTROL DE VERSIONES / GITHUB
+--------------------------------
+- Se inicializó repositorio Git local en D:\proyectos\zurbibal.
+- Se creó .gitignore para Godot/builds/temporales.
+- Se configuró remoto:
+  origin = https://github.com/carlitoxbp/zurbibalGame.git
+- Commit inicial realizado (código/escenas/scripts/docs/config).
+- Los assets se estaban agregando en segundo plano para commit/push posterior (dependiendo de finalización y autenticación de GitHub en la máquina).
+
+
+8) PENDIENTES / NOTAS
+---------------------
+- Validar en runtime dentro de Godot (jugando) los últimos cambios visuales/animaciones:
+  - NPCs: interacción con clic derecho y apertura de crafteo por rol.
+  - Zombi: tamaño, animación in-place, textura.
+  - Arco/flechas: carga, disparo, recogida, orientación.
+- El push a GitHub puede requerir autenticación local (Credential Manager/navegador).
+- El multijugador sigue siendo base/prototipo (sin autoridad completa de servidor).
+- Algunos assets son de terceros: revisar licencias antes de redistribución pública.
