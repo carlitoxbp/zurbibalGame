@@ -342,15 +342,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.rotate_x(-event.relative.y * mouse_sensitivity)
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 
-	# ESC: cancelar modo estructura o abrir/cerrar men? de pausa.
+		# ESC: cerrar crafteo / cancelar modo estructura / abrir-cerrar menú de pausa.
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
+			var hud := get_tree().get_first_node_in_group("hud")
+			# Cerrar panel de crafteo si está abierto.
+			if hud != null:
+				var cp := hud.get_node_or_null("CraftingPanel")
+				if cp != null and cp.visible:
+					if cp.has_method("close_panel"):
+						cp.close_panel()
+					else:
+						cp.visible = false
+					if not _inventory_open:
+						Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+					return
 			var sb := get_tree().get_first_node_in_group("structure_builder")
 			if sb != null and bool(sb.get("active")):
 				sb.active = false
 				_show_message("Modo estructura cancelado.")
 				return
-			var hud := get_tree().get_first_node_in_group("hud")
 			if hud != null and hud.has_method("toggle_pause_menu"):
 				var opened: bool = hud.toggle_pause_menu()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
@@ -359,7 +370,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				else:
 					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
 		# Alternar c?mara 1ra/3ra persona con F5.
 		if event.keycode == KEY_F5:
 			_toggle_camera_mode()

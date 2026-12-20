@@ -103,9 +103,17 @@ func _setup_console() -> void:
 	_console_input = LineEdit.new()
 	_console_input.placeholder_text = "Escribe comando: /spawn dragon_boss"
 	_console_input.text_submitted.connect(_on_console_submitted)
+	_console_input.gui_input.connect(_on_console_input_gui)
 	vbox.add_child(_console_input)
 
 	_log_console("Comandos: /spawn [slime|zombie|skeleton|boss_slime|dragon_boss|lobo|cerdo|oveja|gallina|caballo|tiburon|delfin|pez|mantaraya|ballena]  /give <item> <cantidad>  /heal")
+
+func _on_console_input_gui(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			if _console_open:
+				toggle_console()
+			get_viewport().set_input_as_handled()
 
 func toggle_console() -> void:
 	if _console_panel == null:
