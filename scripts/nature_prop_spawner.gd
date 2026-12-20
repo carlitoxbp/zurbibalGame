@@ -7,6 +7,22 @@ extends Node
 @export var max_distance: float = 45.0
 
 var _timer: float = 0.5
+var props_enabled: bool = true
+
+func _apply_settings() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	props_enabled = bool(gs.trees_enabled)
+	spawn_interval = float(gs.tree_spawn_interval)
+	if not props_enabled:
+		max_props = 0
+	elif spawn_interval >= 7.0:
+		max_props = 20
+	elif spawn_interval <= 2.0:
+		max_props = 90
+	else:
+		max_props = 60
 
 const BASE := "res://assets/Ultimate Nature Pack by Quaternius/FBX/"
 
@@ -36,6 +52,9 @@ const LILYPADS := [
 ]
 
 func _process(delta: float) -> void:
+	_apply_settings()
+	if not props_enabled:
+		return
 	_timer -= delta
 	if _timer > 0.0:
 		return

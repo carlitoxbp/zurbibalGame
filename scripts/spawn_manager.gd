@@ -12,7 +12,16 @@ extends Node
 
 var _timer: float = 0.0
 
+func _apply_settings() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	max_enemies = int(gs.max_enemies)
+	spawn_interval_day = float(gs.enemy_spawn_interval_day)
+	spawn_interval_night = float(gs.enemy_spawn_interval_night)
+
 func _process(delta: float) -> void:
+	_apply_settings()
 	# Limpieza ocasional de enemigos muy lejanos.
 	_cleanup_far_enemies()
 

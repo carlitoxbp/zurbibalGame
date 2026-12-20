@@ -16,8 +16,12 @@ extends Control
 @onready var settings_button: Button = $Center/VBox/SettingsButton
 @onready var quit_button: Button = $Center/VBox/QuitButton
 
+var _tree_option: OptionButton = null
+var _mob_option: OptionButton = null
+
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_build_settings_ui()
 	_show_main_menu()
 	_set_status("Listo.")
 	# Conectar señales de red.
@@ -130,9 +134,75 @@ func _apply_name_to_net(net: Node) -> void:
 		pname = name_input.text.strip_edges()
 	net.local_player_name = pname
 
+func _build_settings_ui() -> void:
+	if settings_panel == null:
+		return
+	var vbox := settings_panel.get_node_or_null("SettingsVBox")
+	if vbox == null:
+		return
+	# Limpiar labels viejos de placeholder (dejamos BackButton).
+	for child in vbox.get_children():
+		if child is Label:
+			child.text = "Ajustes / Optimización"
+
+	# Árboles
+	var tree_label := Label.new()
+	tree_label.text = "Cantidad de árboles (optimización)"
+	vbox.add_child(tree_label)
+	vbox.move_child(tree_label, max(0, vbox.get_child_count() - 2))
+
+	_tree_option = OptionButton.new()
+	_tree_option.add_item("Bajo (mejor rendimiento)", 0)
+	_tree_option.add_item("Medio", 1)
+	_tree_option.add_item("Alto", 2)
+	_tree_option.add_item("Apagado", 3)
+	_tree_option.item_selected.connect(_on_tree_option_selected)
+	vbox.add_child(_tree_option)
+	vbox.move_child(_tree_option, max(0, vbox.get_child_count() - 2))
+
+	# Mobs
+	var mob_label := Label.new()
+	mob_label.text = "Cantidad de mobs (enemigos/animales)"
+	vbox.add_child(mob_label)
+	vbox.move_child(mob_label, max(0, vbox.get_child_count() - 2))
+
+	_mob_option = OptionButton.new()
+	_mob_option.add_item("Bajo", 0)
+	_mob_option.add_item("Medio", 1)
+	_mob_option.add_item("Alto", 2)
+	_mob_option.item_selected.connect(_on_mob_option_selected)
+	vbox.add_child(_mob_option)
+	vbox.move_child(_mob_option, max(0, vbox.get_child_count() - 2))
+
+	_refresh_settings_ui()
+
+func _refresh_settings_ui() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	if _tree_option != null:
+		_tree_option.select(int(gs.get_tree_preset_index()))
+	if _mob_option != null:
+		_mob_option.select(int(gs.get_mob_preset_index()))
+
+func _on_tree_option_selected(index: int) -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	gs.apply_tree_preset(index)
+	_set_status("Ajuste de árboles guardado.")
+
+func _on_mob_option_selected(index: int) -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	gs.apply_mob_preset(index)
+	_set_status("Ajuste de mobs guardado.")
+
 func _on_settings_pressed() -> void:
 	_show_only_panel(settings_panel)
-	_set_status("Ajustes (próximamente).")
+	_refresh_settings_ui()
+	_set_status("Ajusta rendimiento y spawns.")
 
 func _on_back_pressed() -> void:
 	_show_main_menu()

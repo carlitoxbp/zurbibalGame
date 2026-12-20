@@ -9,7 +9,31 @@ extends Node
 
 var _timer: float = 0.5
 
+func _ready() -> void:
+	_apply_settings()
+
+func _apply_settings() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	trees_enabled = bool(gs.trees_enabled)
+	spawn_interval = float(gs.tree_spawn_interval)
+	# Ajustar cantidad máxima según preset.
+	if not trees_enabled:
+		max_trees = 0
+	elif spawn_interval >= 7.0:
+		max_trees = 15
+	elif spawn_interval <= 2.0:
+		max_trees = 60
+	else:
+		max_trees = 35
+
+var trees_enabled: bool = true
+
 func _process(delta: float) -> void:
+	_apply_settings()
+	if not trees_enabled:
+		return
 	_timer -= delta
 	if _timer > 0.0:
 		return

@@ -9,7 +9,15 @@ extends Node
 
 var _timer: float = 2.0
 
+func _apply_settings() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	max_wild_animals = int(gs.max_wild_animals)
+	spawn_interval = float(gs.animal_spawn_interval)
+
 func _process(delta: float) -> void:
+	_apply_settings()
 	_timer -= delta
 	if _timer > 0.0:
 		return
