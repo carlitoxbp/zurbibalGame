@@ -1377,16 +1377,18 @@ func _update_mounted(_delta: float, direction: Vector3) -> void:
 	if mounted_animal == null or not is_instance_valid(mounted_animal):
 		mounted_animal = null
 		return
-	var mount_speed: float = 8.0
-	if direction.length() > 0.1:
-		var dir := direction.normalized()
-		mounted_animal.velocity.x = dir.x * mount_speed
-		mounted_animal.velocity.z = dir.z * mount_speed
-		# Rotar caballo hacia la dirección de movimiento.
-		mounted_animal.rotation.y = lerp_angle(mounted_animal.rotation.y, atan2(-dir.x, -dir.z), 0.15)
+	if mounted_animal.has_method("set_mount_input"):
+		mounted_animal.set_mount_input(direction)
 	else:
-		mounted_animal.velocity.x = move_toward(mounted_animal.velocity.x, 0.0, mount_speed)
-		mounted_animal.velocity.z = move_toward(mounted_animal.velocity.z, 0.0, mount_speed)
+		# Fallback.
+		var mount_speed: float = 8.0
+		if direction.length() > 0.1:
+			var dir := direction.normalized()
+			mounted_animal.velocity.x = dir.x * mount_speed
+			mounted_animal.velocity.z = dir.z * mount_speed
+		else:
+			mounted_animal.velocity.x = 0.0
+			mounted_animal.velocity.z = 0.0
 	# El jugador sigue al caballo.
 	global_position = mounted_animal.global_position + Vector3(0, 1.2, 0)
 	velocity = Vector3.ZERO

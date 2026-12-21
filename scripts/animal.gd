@@ -50,6 +50,7 @@ var _flee_dir: Vector3 = Vector3.ZERO
 var _attack_timer: float = 0.0
 var _resource_timer: float = 0.0
 var _mounted: bool = false
+var _mount_input_dir: Vector3 = Vector3.ZERO
 
 # Temperamento / comportamiento especial.
 var is_aggressive: bool = false # Lobo: aleatorio (agresivo o dócil)
@@ -446,10 +447,19 @@ func _process_tamed(delta: float) -> void:
 
 	# Si está montado (caballo), el control lo lleva el jugador.
 	if _mounted:
-		# La velocidad horizontal la define el jugador; solo aplicamos gravedad.
+		# La velocidad horizontal la define el jugador.
+		var mount_speed := 8.0
+		if _mount_input_dir.length() > 0.1:
+			var dir := _mount_input_dir.normalized()
+			velocity.x = dir.x * mount_speed
+			velocity.z = dir.z * mount_speed
+			_face_direction(dir)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, mount_speed)
+			velocity.z = move_toward(velocity.z, 0.0, mount_speed)
 		return
 
-		# Lobo: atacar enemigos cercanos o al que atacó el jugador.
+	# Lobo: atacar enemigos cercanos o al que atacó el jugador.
 	if animal_type == "lobo":
 		if _assist_timer > 0.0:
 			_assist_timer -= delta
@@ -757,6 +767,12 @@ func is_mountable() -> bool:
 # Montar/desmontar.
 func set_mounted(mounted: bool) -> void:
 	_mounted = mounted
+	_mount_input_dir = Vector3.ZERO
+	velocity.x = 0.0
+	velocity.z = 0.0
+
+func set_mount_input(dir: Vector3) -> void:
+	_mount_input_dir = dir
 
 func is_mounted() -> bool:
 	return _mounted
