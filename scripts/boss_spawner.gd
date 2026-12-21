@@ -68,8 +68,23 @@ func _spawn_dragon_near_player() -> void:
 	if player == null:
 		return
 	var ppos: Vector3 = (player as Node3D).global_position
-	var spawn_pos: Vector3 = ppos + Vector3(10, 18, 10)
+
+	# Solo spawnear si el jugador está en bioma de montaña.
+	var chunk_manager := get_tree().get_first_node_in_group("chunk_manager")
+	if chunk_manager == null or not chunk_manager.has_method("get_generator"):
+		return
+	var gen: WorldGenerator = chunk_manager.get_generator()
+	if gen == null:
+		return
+	var wx := int(floor(ppos.x))
+	var wz := int(floor(ppos.z))
+	var biome: int = gen.get_biome(wx, wz)
+	if biome != WorldGenerator.Biome.MONTANA:
+		return
+
+	var surface_y: int = gen.get_height(wx + 10, wz + 10)
+	var spawn_pos: Vector3 = Vector3(ppos.x + 10.0, float(surface_y + 20), ppos.z + 10.0)
 	_spawn_boss("dragon_boss", spawn_pos - ppos)
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud != null and hud.has_method("show_message"):
-		hud.show_message("¡Un dragón aparece en el cielo!", 4.0)
+		hud.show_message("¡Un dragón aparece en las montañas!", 4.0)
