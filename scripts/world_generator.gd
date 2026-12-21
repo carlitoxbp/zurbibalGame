@@ -24,6 +24,9 @@ enum Biome {
 # Semilla del mundo (configurable).
 var seed: int = 1337
 
+# Overrides de altura (ediciones de terreno). Clave "x,z" -> altura int.
+var height_overrides: Dictionary = {}
+
 # Ruido para la altura del terreno.
 var _noise_height: FastNoiseLite
 # Ruido para seleccionar biomas.
@@ -82,32 +85,36 @@ func get_biome(wx: int, wz: int) -> int:
 
 # Calcula la altura del terreno (Y máxima sólida) para una columna XZ.
 func get_height(wx: int, wz: int) -> int:
-	var biome: int = get_biome(wx, wz)
-	var base: float = _noise_height.get_noise_2d(float(wx), float(wz))
-	var detail: float = _noise_detail.get_noise_2d(float(wx), float(wz)) * 0.15
+	var key := "%d,%d" % [wx, wz]
+	if height_overrides.has(key):
+		return int(height_overrides[key])
+	return get_base_height(wx, wz)
 
-	var height: float = 0.0
+func get_base_height(wx: int, wz: int) -> int:
+	var biome: int = get_biome(wx, wz)
+	var n: float = _noise_height.get_noise_2d(float(wx), float(wz))
+	var detail: float = _noise_detail.get_noise_2d(float(wx), float(wz)) * 0.35
+
 	match biome:
 		Biome.OCEANO:
-			# Fondo marino bajo el nivel del mar.
-			height = float(SEA_LEVEL - 10) + base * 4.0 + detail * 2.0
+			# Fondo marino suave.
+			return int(clamp(float(SEA_LEVEL - 7) + n * 2.0 + detail, 4.0, float(SEA_LEVEL - 1)))
 		Biome.PLAYA:
-			# Terreno bajo y suave cerca del nivel del mar.
-			height = float(SEA_LEVEL - 2) + base * 3.0 + detail * 2.0
+			# Costa baja y suave.
+			return int(clamp(float(SEA_LEVEL) + n * 1.5 + detail * 0.5, float(SEA_LEVEL - 1), float(SEA_LEVEL + 2)))
 		Biome.PRADERA:
-			# Colinas suaves.
-			height = float(SEA_LEVEL + 4) + base * 6.0 + detail * 3.0
+			return int(clamp(22.0 + n * 5.0 + detail * 2.0, 16.0, 34.0))
 		Biome.BOSQUE:
-			# Similar a pradera, un poco más irregular.
-			height = float(SEA_LEVEL + 5) + base * 7.0 + detail * 3.0
+			return int(clamp(24.0 + n * 6.0 + detail * 2.5, 17.0, 36.0))
 		Biome.MONTANA:
-			# Montañas altas.
-			var mountain: float = absf(base) # Pico más marcado.
-			height = float(SEA_LEVEL + 10) + mountain * 22.0 + detail * 4.0
+			var mountain: float = pow(absf(n), 0.65) * 20.0
+			if n < 0.0:
+				mountain = -mountain * 0.3
+			return int(clamp(30.0 + mountain + detail * 2.0, 24.0, 52.0))
 
-	return clampi(int(round(height)), 2, CHUNK_SIZE_Y - 2)
+	# Fallback seguro.
+	return int(clamp(20.0 + n * 5.0, 10.0, 40.0))
 
-# Determina si una posición del mundo es una cueva (hueco).
 func _is_cave(wx: int, wy: int, wz: int, surface_height: int) -> bool:
 	# No cavar cerca de la superficie ni muy abajo del todo para evitar agujeros feos.
 	if wy <= 2:

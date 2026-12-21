@@ -109,6 +109,36 @@ const ITEMS := {
 		"velocidad": 4.0,
 		"descripcion": "Pico de hierro. Mina mucho m?s r?pido."
 	},
+	"pala_madera": {
+		"id": "pala_madera",
+		"nombre": "Pala de madera",
+		"tipo": ItemType.HERRAMIENTA,
+		"icono": "",
+		"durabilidad": 60,
+		"danio": 1.2,
+		"velocidad": 1.2,
+		"descripcion": "Pala basica para cavar tierra."
+	},
+	"pala_piedra": {
+		"id": "pala_piedra",
+		"nombre": "Pala de piedra",
+		"tipo": ItemType.HERRAMIENTA,
+		"icono": "",
+		"durabilidad": 120,
+		"danio": 1.8,
+		"velocidad": 1.6,
+		"descripcion": "Pala resistente para cavar."
+	},
+	"pala_hierro": {
+		"id": "pala_hierro",
+		"nombre": "Pala de hierro",
+		"tipo": ItemType.HERRAMIENTA,
+		"icono": "",
+		"durabilidad": 180,
+		"danio": 2.5,
+		"velocidad": 2.0,
+		"descripcion": "Pala potente para cavar rapido."
+	},
 
 	# Herramientas - hachas
 	"hacha_madera": {
@@ -272,6 +302,9 @@ static func is_tool_item(id: String) -> bool:
 
 static func is_pickaxe(id: String) -> bool:
 	return id.begins_with("pico_")
+
+static func is_shovel(id: String) -> bool:
+	return id.begins_with("pala_")
 
 static func is_axe(id: String) -> bool:
 	return id.begins_with("hacha_")

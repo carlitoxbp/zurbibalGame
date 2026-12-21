@@ -47,8 +47,28 @@ const RECIPES := [
 		"nombre": "Pico de madera",
 		"result": "pico_madera",
 		"amount": 1,
-		"ingredients": {"tablas": 3, "palo": 2},
-		"station": "mesa"
+		"ingredients": {"madera": 3, "palo": 2}
+	},
+	{
+		"id": "pala_madera",
+		"nombre": "Pala de madera",
+		"result": "pala_madera",
+		"amount": 1,
+		"ingredients": {"madera": 2, "palo": 2}
+	},
+	{
+		"id": "pala_piedra",
+		"nombre": "Pala de piedra",
+		"result": "pala_piedra",
+		"amount": 1,
+		"ingredients": {"piedra": 3, "palo": 2}
+	},
+	{
+		"id": "pala_hierro",
+		"nombre": "Pala de hierro",
+		"result": "pala_hierro",
+		"amount": 1,
+		"ingredients": {"lingote_hierro": 3, "palo": 2}
 	},
 	{
 		"id": "pico_piedra",
@@ -201,10 +221,10 @@ static func get_recipes_for_role(role: String) -> Array:
 	for r in RECIPES:
 		var rid := String(r.get("id", ""))
 		if role == "herrero":
-			if rid in ["pico_piedra", "pico_hierro", "espada", "espada_grande", "daga", "lanza", "hacha_piedra"]:
+			if rid in ["pico_piedra", "pico_hierro", "pala_piedra", "pala_hierro", "espada", "espada_grande", "daga", "lanza", "hacha_piedra"]:
 				out.append(r)
 		elif role == "carpintero":
-			if rid in ["tablas", "palo", "pico_madera", "hacha_madera", "bloque_tabla", "bloque_madera", "bote", "arco", "flecha"]:
+			if rid in ["tablas", "palo", "pico_madera", "pala_madera", "hacha_madera", "bloque_tabla", "bloque_madera", "bote", "arco", "flecha"]:
 				out.append(r)
 		elif role == "granjero":
 			if rid in ["cuerda", "cana_pescar", "cebo", "antorcha", "bloque_piedra_labrada", "bloque_arena"]:

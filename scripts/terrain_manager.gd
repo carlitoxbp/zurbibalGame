@@ -23,6 +23,11 @@ var _last_player_chunk: Vector2i = Vector2i(999999, 999999)
 var _task_ids: Array[int] = []
 var _exiting: bool = false
 
+# Ediciones de terreno (altura por columna). Clave "x,z" -> int.
+var _height_overrides: Dictionary = {}
+var _overrides_mutex: Mutex = Mutex.new()
+var _chunk_versions: Dictionary = {} # Vector2i -> int
+
 func _ready() -> void:
 	add_to_group("chunk_manager") # Compatibilidad con scripts existentes.
 	# Usar semilla compartida en online.
@@ -91,18 +96,23 @@ func _enqueue_chunk_generation(chunk_pos: Vector2i) -> void:
 	_pending[chunk_pos] = true
 	var pos := chunk_pos
 	var seed_value := world_seed
+	var ver := int(_chunk_versions.get(pos, 0))
+	_overrides_mutex.lock()
+	var overrides_copy := _height_overrides.duplicate(true)
+	_overrides_mutex.unlock()
 	var task_id: int = WorkerThreadPool.add_task(func() -> void:
-		_generate_chunk_thread(seed_value, pos)
+		_generate_chunk_thread(seed_value, pos, overrides_copy, ver)
 	)
 	_task_ids.append(task_id)
 
-func _generate_chunk_thread(seed_value: int, chunk_pos: Vector2i) -> void:
+func _generate_chunk_thread(seed_value: int, chunk_pos: Vector2i, overrides: Dictionary, version: int) -> void:
 	var local_gen := WorldGenerator.new(seed_value)
+	local_gen.height_overrides = overrides
 	var mesh_data := _build_chunk_mesh(local_gen, chunk_pos)
 	if _exiting:
 		return
 	_mutex.lock()
-	_completed_results.append({"pos": chunk_pos, "mesh": mesh_data})
+	_completed_results.append({"pos": chunk_pos, "mesh": mesh_data, "version": version})
 	_mutex.unlock()
 
 func _apply_completed_results() -> void:
@@ -116,6 +126,12 @@ func _apply_completed_results() -> void:
 		_mutex.unlock()
 
 		var pos: Vector2i = result["pos"]
+		var ver := int(result.get("version", 0))
+		# Si hay una versión más nueva, descartar resultado viejo.
+		if ver != int(_chunk_versions.get(pos, 0)):
+			_pending.erase(pos)
+			count += 1
+			continue
 		_pending.erase(pos)
 		if not _is_chunk_wanted(pos) or _chunks.has(pos):
 			count += 1
@@ -284,7 +300,56 @@ func _add_water_plane(vertices: PackedVector3Array, normals: PackedVector3Array,
 	indices.append(base); indices.append(base + 2); indices.append(base + 3)
 
 func get_generator() -> WorldGenerator:
+	# Mantener overrides sincronizados para consultas (altura/spawn).
+	_overrides_mutex.lock()
+	generator.height_overrides = _height_overrides.duplicate(true)
+	_overrides_mutex.unlock()
 	return generator
+
+func dig_terrain(world_pos: Vector3, radius: int = 0, amount: int = 1) -> bool:
+	# Baja el terreno en una pequeña zona. Devuelve true si modificó algo.
+	var wx0 := int(floor(world_pos.x))
+	var wz0 := int(floor(world_pos.z))
+	var changed_chunks: Dictionary = {}
+	var changed := false
+
+	_overrides_mutex.lock()
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if dx * dx + dz * dz > radius * radius:
+				continue
+			var wx := wx0 + dx
+			var wz := wz0 + dz
+			var key := "%d,%d" % [wx, wz]
+			var base_h := int(generator.get_base_height(wx, wz))
+			var current_h := int(_height_overrides.get(key, base_h))
+			# Limitar excavación.
+			if current_h <= 1:
+				continue
+			_height_overrides[key] = current_h - amount
+			changed = true
+			changed_chunks[world_to_chunk(Vector3(wx, 0, wz))] = true
+	# Mantener copia en generator principal.
+	generator.height_overrides = _height_overrides.duplicate(true)
+	_overrides_mutex.unlock()
+
+	if not changed:
+		return false
+
+	for chunk_pos in changed_chunks.keys():
+		_regenerate_chunk(chunk_pos as Vector2i)
+	return true
+
+func _regenerate_chunk(chunk_pos: Vector2i) -> void:
+	# Invalidar versión para descartar resultados viejos.
+	_chunk_versions[chunk_pos] = int(_chunk_versions.get(chunk_pos, 0)) + 1
+	# Quitar nodo actual y volver a encolar.
+	if _chunks.has(chunk_pos):
+		_unload_chunk(chunk_pos)
+	_pending.erase(chunk_pos)
+	# Si está cerca del jugador, regenerar ahora.
+	if _is_chunk_wanted(chunk_pos):
+		_enqueue_chunk_generation(chunk_pos)
 
 func is_chunk_loaded_at(world_pos: Vector3) -> bool:
 	return _chunks.has(world_to_chunk(world_pos))

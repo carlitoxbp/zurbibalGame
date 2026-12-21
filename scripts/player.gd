@@ -680,13 +680,26 @@ func _try_attack() -> void:
 	var collider: Object = result.get("collider")
 	if collider == null:
 		return
-	if not collider.has_method("take_damage"):
-		_show_message("Eso no se puede golpear")
-		return
 
 	var selected_tool := String(hotbar_slots[selected_slot])
 	var damage := attack_damage
 	var used_tool := false
+
+	if not collider.has_method("take_damage"):
+		# Permitir cavar terreno con pico o pala.
+		if ItemDatabase.is_pickaxe(selected_tool) or ItemDatabase.is_shovel(selected_tool):
+			var cm := get_tree().get_first_node_in_group("chunk_manager")
+			if cm != null and cm.has_method("dig_terrain"):
+				var hit_pos: Vector3 = result.get("position", global_position)
+				var dug := bool(cm.dig_terrain(hit_pos, 0, 1))
+				if dug:
+					_consume_tool_durability(selected_tool)
+					_show_message("Cavaste el suelo")
+				else:
+					_show_message("No puedes cavar más aquí")
+				return
+		_show_message("Eso no se puede golpear")
+		return
 
 	# Enemigos/animales: combate normal.
 	var is_enemy := collider is Node and ((collider as Node).is_in_group("enemy"))
