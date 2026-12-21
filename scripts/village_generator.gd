@@ -251,9 +251,9 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 	var cm := _get_chunk_manager()
 	if cm != null and "CHUNK_SIZE" in cm:
 		chunk_size = int(cm.CHUNK_SIZE)
-	# Usar 4 chunks (2x2) alrededor del centro: 1 estructura por chunk.
+	# Usar 2 chunks: 1 estructura por chunk.
 	var base_chunk := Vector2i(floori(center.x / float(chunk_size)), floori(center.z / float(chunk_size)))
-	var chunk_offsets := [Vector2i(0,0), Vector2i(1,0), Vector2i(0,1), Vector2i(1,1)]
+	var chunk_offsets := [Vector2i(0,0), Vector2i(1,0)]
 
 	for co in chunk_offsets:
 		var chunk: Vector2i = base_chunk + co
@@ -284,7 +284,7 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 		part_data["aabb"] = aabb
 		placed.append(part_data)
 
-	if placed.size() < 2:
+	if placed.size() < 1:
 		return {}
 
 	return {
@@ -752,7 +752,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 9
+const VILLAGE_LAYOUT_VERSION := 10
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
@@ -774,7 +774,7 @@ func load_from_save_data(villages_data: Array) -> void:
 		if int((v as Dictionary).get("layout_version", 0)) < VILLAGE_LAYOUT_VERSION:
 			continue
 		var parts_arr: Array = (v as Dictionary).get("parts", [])
-		if parts_arr.size() < 2:
+		if parts_arr.size() < 1:
 			continue
 		var cell_d: Dictionary = v.get("cell", {})
 		var key := _cell_key(Vector2i(int(cell_d.get("x", 0)), int(cell_d.get("y", 0))))
