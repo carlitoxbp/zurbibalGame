@@ -33,6 +33,7 @@ var _net_label: Label = null
 var _net_timer: float = 0.0
 var _clock_label: Label = null
 var _clock_timer: float = 0.0
+var _help_panel: PanelContainer = null
 
 # Consola/chat de comandos.
 var _console_panel: PanelContainer = null
@@ -85,6 +86,86 @@ func _update_net_label() -> void:
 @onready var pause_quit_button: Button = $PausePanel/PauseVBox/QuitButton
 
 
+
+func _setup_help_dialog() -> void:
+	_help_panel = PanelContainer.new()
+	_help_panel.name = "HelpPanel"
+	_help_panel.visible = false
+	_help_panel.anchor_left = 0.5
+	_help_panel.anchor_top = 0.5
+	_help_panel.anchor_right = 0.5
+	_help_panel.anchor_bottom = 0.5
+	_help_panel.offset_left = -320
+	_help_panel.offset_top = -220
+	_help_panel.offset_right = 320
+	_help_panel.offset_bottom = 220
+	add_child(_help_panel)
+
+	var v := VBoxContainer.new()
+	v.name = "VBox"
+	_help_panel.add_child(v)
+
+	var title := Label.new()
+	title.text = "Controles y comandos"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+
+	var body := RichTextLabel.new()
+	body.bbcode_enabled = false
+	body.fit_content = true
+	body.custom_minimum_size = Vector2(600, 360)
+	body.text = """Controles:
+- WASD: mover
+- Mouse: mirar
+- Espacio: saltar
+- Shift: correr
+- Clic izq: atacar / minar
+- Clic der: usar / colocar / comer
+- E: comer / craftear item seleccionado / montar bote
+- B: inventario
+- Q: soltar item seleccionado
+- F: linterna
+- F5: camara 1ra/3ra
+- F4: debug chunks/colisiones
+- F10: debug aldeas
+- T: mascota seguir/quedarse
+- Y: liberar mascota
+- Esc: pausa/cerrar menus
+
+Chat / comandos (Enter para abrir):
+- /help
+- /time
+- /time set day|night
+- /spawn zombie|skeleton|slime
+- /give <item> [cantidad] [jugador]
+"""
+	v.add_child(body)
+
+	var btn := Button.new()
+	btn.text = "Cerrar"
+	btn.pressed.connect(func():
+		if _help_panel != null:
+			_help_panel.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	v.add_child(btn)
+
+func show_help_dialog() -> void:
+	if _help_panel == null:
+		return
+	_help_panel.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func hide_help_dialog() -> void:
+	if _help_panel == null:
+		return
+	_help_panel.visible = false
+
+func toggle_help_dialog() -> void:
+	if _help_panel == null:
+		return
+	_help_panel.visible = not _help_panel.visible
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _help_panel.visible else Input.MOUSE_MODE_CAPTURED
 func _setup_console() -> void:
 	_console_panel = PanelContainer.new()
 	_console_panel.name = "ConsolePanel"
@@ -329,6 +410,8 @@ func _ready() -> void:
 	add_child(_net_label)
 	_update_net_label()
 	_setup_console()
+	_setup_help_dialog()
+	call_deferred("show_help_dialog")
 
 func _process(delta: float) -> void:
 	_clock_timer -= delta

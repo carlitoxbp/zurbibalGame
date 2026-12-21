@@ -261,7 +261,9 @@ func _ready() -> void:
 		add_to_group("remote_player")
 	# Capturamos el ratón para controlar la cámara en primera persona.
 	if is_local_player:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		var hud := get_tree().get_first_node_in_group("hud")
+		var help_open := hud != null and hud.get("_help_panel") != null and (hud.get("_help_panel") as Control).visible
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if help_open else Input.MOUSE_MODE_CAPTURED
 	_camera_first_person_pos = camera.position + Vector3(0.0, -0.05, -0.45)
 	camera.position = _camera_first_person_pos
 	_load_player_model()
@@ -350,6 +352,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			var hud := get_tree().get_first_node_in_group("hud")
+			# Si el panel de ayuda esta abierto, cerrarlo primero.
+			if hud != null and hud.has_method("hide_help_dialog") and hud.get("_help_panel") != null and (hud.get("_help_panel") as Control).visible:
+				hud.hide_help_dialog()
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				return
 			# Cerrar panel de crafteo si está abierto.
 			if hud != null:
 				var cp := hud.get_node_or_null("CraftingPanel")
@@ -386,12 +393,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_F:
 			_toggle_flashlight_manual()
 
-		# Modo construcción rápida (G).
-		if event.keycode == KEY_G:
-			var sb := get_tree().get_first_node_in_group("structure_builder")
-			if sb != null and sb.has_method("toggle_active"):
-				sb.toggle_active()
-
 		# Ordenar mascota cercana: quedarse quieto / seguir (T).
 		if event.keycode == KEY_T:
 			_toggle_nearby_pet_command()
@@ -399,26 +400,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Liberar mascota domesticada cercana (Y).
 		if event.keycode == KEY_Y:
 			_release_nearby_pet()
-
-		# Controles de construcci?n r?pida cuando est? activo.
-		var sb2 := get_tree().get_first_node_in_group("structure_builder")
-		if sb2 != null and bool(sb2.get("active")):
-			if event.keycode == KEY_R:
-				var mode := int(sb2.get("shape_mode"))
-				sb2.set_shape_mode((mode + 1) % 5)
-				_show_message("Forma: %s" % sb2._shape_name())
-			elif event.keycode == KEY_LEFT:
-				sb2.set_dimensions(int(sb2.size_x) - 1, int(sb2.size_y), int(sb2.size_z))
-			elif event.keycode == KEY_RIGHT:
-				sb2.set_dimensions(int(sb2.size_x) + 1, int(sb2.size_y), int(sb2.size_z))
-			elif event.keycode == KEY_DOWN:
-				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y) - 1, int(sb2.size_z))
-			elif event.keycode == KEY_UP:
-				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y) + 1, int(sb2.size_z))
-			elif event.keycode == KEY_PAGEDOWN:
-				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y), int(sb2.size_z) - 1)
-			elif event.keycode == KEY_PAGEUP:
-				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y), int(sb2.size_z) + 1)
 
 		# Debug de chunks tipo Minecraft (F4).
 		if event.keycode == KEY_F4:
