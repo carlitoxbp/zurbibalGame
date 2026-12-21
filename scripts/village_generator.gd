@@ -309,8 +309,11 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 			pass
 
 	# Fallback: asegurar casas/talleres visibles alrededor del centro.
-	if placed.size() < 8:
+	if placed.size() < 10:
 		_add_fallback_buildings(placed, center, gen)
+
+	# Asegurar mínimo 3 casas y máximo 5 casas por aldea.
+	_ensure_house_count(placed, center, gen, 3, 5)
 
 	for p in placed:
 		(layout["parts"] as Array).append({
@@ -332,8 +335,36 @@ func _part_priority(path: String) -> int:
 		return 2
 	return 3
 
+func _ensure_house_count(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator, min_houses: int, max_houses: int) -> void:
+	var house_count := 0
+	for p in placed:
+		var path := String(p.get("path", ""))
+		if path == PART_CASA_PEQUENA or path == PART_CASA_GRANDE:
+			house_count += 1
+	# Si faltan casas, agregar.
+	if house_count < min_houses:
+		var offsets := [
+			Vector3(12, 0, 4), Vector3(-12, 0, 4), Vector3(4, 0, 12), Vector3(4, 0, -12),
+			Vector3(-12, 0, -4), Vector3(12, 0, -4), Vector3(-4, 0, 12), Vector3(-4, 0, -12)
+		]
+		var oi := 0
+		while house_count < min_houses and oi < offsets.size():
+			var pos: Vector3 = center + offsets[oi]
+			oi += 1
+			var rot := float(_rng.randi_range(0, 3) * 90)
+			var part_data := _place_part_layout(PART_CASA_PEQUENA, pos, rot, gen)
+			if part_data.is_empty():
+				continue
+			var aabb: AABB = part_data.get("aabb", AABB())
+			if not _is_part_placement_valid_basic(aabb, placed, gen):
+				continue
+			part_data["aabb"] = aabb
+			placed.append(part_data)
+			house_count += 1
+	# Si sobran casas (por guardados/cambios previos), no hacemos nada destructivo.
+
 func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
-	var needed := [PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA, PART_CASA_PEQUENA, PART_CASA_PEQUENA]
+	var needed := [PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA]
 	# Quitar los que ya existen.
 	var filtered: Array[String] = []
 	for path in needed:
@@ -429,9 +460,11 @@ func _can_use_part(path: String, placed: Array[Dictionary]) -> bool:
 		PART_POZO:
 			return c < 1
 		PART_CASA_GRANDE:
-			return c < 2
+			var total_houses := int(counts.get(PART_CASA_GRANDE, 0)) + int(counts.get(PART_CASA_PEQUENA, 0))
+			return total_houses < 5
 		PART_CASA_PEQUENA:
-			return c < 6
+			var total_houses := int(counts.get(PART_CASA_GRANDE, 0)) + int(counts.get(PART_CASA_PEQUENA, 0))
+			return total_houses < 5
 		PART_CAMINO_RECTO:
 			return c < 6
 		PART_CAMINO_ESQUINA:
@@ -813,7 +846,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 2
+const VILLAGE_LAYOUT_VERSION := 3
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
