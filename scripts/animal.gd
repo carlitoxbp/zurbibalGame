@@ -735,7 +735,7 @@ func _load_model() -> void:
 		"lobo":
 			s = 0.55
 		"cerdo":
-			s = 0.55
+			s = 0.95
 		"oveja":
 			s = 0.32
 		"gallina":
@@ -928,7 +928,7 @@ func _setup_collision() -> void:
 		"lobo":
 			sx = 0.8; sy = 1.2; sz = 1.4; y = 0.6
 		"cerdo":
-			sx = 1.0; sy = 1.2; sz = 1.6; y = 0.6
+			sx = 1.2; sy = 1.6; sz = 2.0; y = 0.8
 		"oveja":
 			sx = 0.9; sy = 1.2; sz = 1.4; y = 0.6
 		"gallina":
