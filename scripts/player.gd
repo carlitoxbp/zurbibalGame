@@ -420,6 +420,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_B:
 			_toggle_inventory()
 
+		# Soltar item (Q): hovered en inventario o seleccionado en HUD.
+		if event.keycode == KEY_Q:
+			drop_selected_or_hovered()
+			return
+
 	# Si el jugador hace clic en la ventana, recapturamos el ratón (si no hay UI abierta).
 	if event is InputEventMouseButton:
 		if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -1197,6 +1202,53 @@ func _update_hud() -> void:
 		hud.update_inventory(inventory, hotbar_slots)
 	if hud.has_method("update_info"):
 		hud.update_info("")
+
+# Suelta 1 unidad de un item al suelo.
+func drop_item(item_id: String, amount: int = 1) -> void:
+	if item_id == "" or amount <= 0:
+		return
+	if get_item_count(item_id) <= 0:
+		return
+	var to_drop := mini(amount, get_item_count(item_id))
+	# Quitar del inventario.
+	add_item(item_id, -to_drop)
+	# Si se agotó, limpiar slot de hotbar.
+	if get_item_count(item_id) <= 0:
+		for i in range(hotbar_slots.size()):
+			if String(hotbar_slots[i]) == item_id:
+				hotbar_slots[i] = ""
+	_update_hud()
+
+	# Crear pickup en el suelo frente al jugador.
+	var pickup_scene: PackedScene = load("res://scenes/Pickup.tscn")
+	if pickup_scene == null:
+		return
+	var pickup := pickup_scene.instantiate()
+	var forward := -global_transform.basis.z
+	forward.y = 0
+	if forward.length() < 0.01:
+		forward = Vector3.FORWARD
+	forward = forward.normalized()
+	pickup.global_position = global_position + forward * 1.2 + Vector3(0, 0.5, 0)
+	if "item_id" in pickup:
+		pickup.item_id = item_id
+	if "amount" in pickup:
+		pickup.amount = to_drop
+	get_tree().current_scene.add_child(pickup)
+	_show_message("Soltaste %s x%d" % [_slot_display_name(item_id), to_drop])
+
+# Suelta el item seleccionado (HUD) o el que está bajo el mouse en inventario.
+func drop_selected_or_hovered() -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	var hovered := ""
+	if hud != null and hud.has_method("get_hovered_inventory_item"):
+		hovered = String(hud.get_hovered_inventory_item())
+	if hovered != "":
+		drop_item(hovered, 1)
+		return
+	var item_id := String(hotbar_slots[selected_slot])
+	if item_id != "":
+		drop_item(item_id, 1)
 
 # Muestra mensaje en HUD.
 func _show_message(text: String) -> void:

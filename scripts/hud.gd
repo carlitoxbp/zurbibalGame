@@ -37,6 +37,7 @@ var _console_panel: PanelContainer = null
 var _console_output: RichTextLabel = null
 var _console_input: LineEdit = null
 var _console_open: bool = false
+var _hovered_inventory_item: String = "" 
 
 # Inventario.
 @onready var inventory_panel: PanelContainer = $InventoryPanel
@@ -614,15 +615,22 @@ func is_inventory_open() -> bool:
 	return inventory_panel != null and inventory_panel.visible
 
 # Actualiza la lista del inventario.
+func get_hovered_inventory_item() -> String:
+	return _hovered_inventory_item
+
+func _set_hovered_inventory_item(item_id: String) -> void:
+	_hovered_inventory_item = item_id
+
 func update_inventory(inventory: Dictionary, hotbar_slots: Array) -> void:
 	if inventory_list == null:
 		return
+	_hovered_inventory_item = ""
 	# Limpiar lista.
 	for child in inventory_list.get_children():
 		child.queue_free()
 
 	var title := Label.new()
-	title.text = "Mochila (arrastra al HUD o desde el HUD)"
+	title.text = "Mochila (items extra). Q = soltar item seleccionado/hover."
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inventory_list.add_child(title)
 
@@ -632,15 +640,19 @@ func update_inventory(inventory: Dictionary, hotbar_slots: Array) -> void:
 	grid.add_theme_constant_override("v_separation", 4)
 	inventory_list.add_child(grid)
 
-	# Construir lista de items con cantidad > 0.
+	# Construir lista de items con cantidad > 0 (solo mochila: excluir los que ya están en HUD).
 	var keys := inventory.keys()
 	keys.sort()
 	var items: Array = []
 	for k in keys:
 		var item_id := String(k)
 		var count := int(inventory.get(k, 0))
-		if count > 0:
-			items.append({"id": item_id, "count": count})
+		if count <= 0:
+			continue
+		# Si el item ya está asignado a un slot del HUD, no duplicarlo en mochila.
+		if hotbar_slots.has(item_id):
+			continue
+		items.append({"id": item_id, "count": count})
 
 	# Mostrar slots tipo Minecraft (27 slots).
 	var total_slots := 27
@@ -655,6 +667,13 @@ func update_inventory(inventory: Dictionary, hotbar_slots: Array) -> void:
 		slot_panel.source_type = "inventory"
 		slot_panel.item_id = item_id
 		slot_panel.slot_index = i
+		slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		var hover_id := item_id
+		slot_panel.mouse_entered.connect(func(): _set_hovered_inventory_item(hover_id))
+		slot_panel.mouse_exited.connect(func():
+			if _hovered_inventory_item == hover_id:
+				_set_hovered_inventory_item("")
+		)
 
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.16, 0.16, 0.16, 0.92)
