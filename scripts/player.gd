@@ -396,6 +396,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_T:
 			_toggle_nearby_pet_command()
 
+		# Liberar mascota domesticada cercana (Y).
+		if event.keycode == KEY_Y:
+			_release_nearby_pet()
+
 		# Controles de construcci?n r?pida cuando est? activo.
 		var sb2 := get_tree().get_first_node_in_group("structure_builder")
 		if sb2 != null and bool(sb2.get("active")):
@@ -796,6 +800,28 @@ func _toggle_nearby_pet_command() -> void:
 		return
 	if nearest.has_method("toggle_wait_command"):
 		var msg := String(nearest.toggle_wait_command())
+		if msg != "":
+			_show_message(msg)
+
+# Libera una mascota domesticada cercana (vuelve a salvaje).
+func _release_nearby_pet() -> void:
+	var nearest: Node = null
+	var nearest_dist := 6.0
+	for pet in get_tree().get_nodes_in_group("pet"):
+		if pet == null or not is_instance_valid(pet) or not (pet is Node3D):
+			continue
+		var d := global_position.distance_to((pet as Node3D).global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = pet
+	if nearest == null:
+		_show_message("No hay mascota domesticada cerca para liberar.")
+		return
+	# Si estás montado en esa mascota, bajar primero.
+	if mounted_animal == nearest:
+		_dismount()
+	if nearest.has_method("release_pet"):
+		var msg := String(nearest.release_pet())
 		if msg != "":
 			_show_message(msg)
 
@@ -1351,13 +1377,16 @@ func _update_mounted(_delta: float, direction: Vector3) -> void:
 	if mounted_animal == null or not is_instance_valid(mounted_animal):
 		mounted_animal = null
 		return
-	var mount_speed: float = 10.0
-	var mount_vel := direction * mount_speed
-	mounted_animal.velocity.x = mount_vel.x
-	mounted_animal.velocity.z = mount_vel.z
-	# Rotar caballo hacia la dirección de movimiento.
+	var mount_speed: float = 8.0
 	if direction.length() > 0.1:
-		mounted_animal.rotation.y = lerp_angle(mounted_animal.rotation.y, atan2(-direction.x, -direction.z), 0.15)
+		var dir := direction.normalized()
+		mounted_animal.velocity.x = dir.x * mount_speed
+		mounted_animal.velocity.z = dir.z * mount_speed
+		# Rotar caballo hacia la dirección de movimiento.
+		mounted_animal.rotation.y = lerp_angle(mounted_animal.rotation.y, atan2(-dir.x, -dir.z), 0.15)
+	else:
+		mounted_animal.velocity.x = move_toward(mounted_animal.velocity.x, 0.0, mount_speed)
+		mounted_animal.velocity.z = move_toward(mounted_animal.velocity.z, 0.0, mount_speed)
 	# El jugador sigue al caballo.
 	global_position = mounted_animal.global_position + Vector3(0, 1.2, 0)
 	velocity = Vector3.ZERO

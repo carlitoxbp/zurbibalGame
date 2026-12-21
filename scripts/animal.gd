@@ -528,6 +528,22 @@ func toggle_wait_command() -> String:
 		return "%s se queda quieto." % pet_name
 	return "%s te sigue." % pet_name
 
+func release_pet() -> String:
+	if not is_tamed:
+		return ""
+	is_tamed = false
+	is_waiting = false
+	_assist_target = null
+	_assist_timer = 0.0
+	_mounted = false
+	remove_from_group("pet")
+	# Restaurar nombre simple.
+	if pet_name.ends_with(" (Mascota)"):
+		pet_name = pet_name.replace(" (Mascota)", "")
+	_update_name_label()
+	_update_visual()
+	return "%s ahora es salvaje." % pet_name
+
 func _try_attack_enemy(enemy: Node) -> void:
 	if _attack_timer > 0.0:
 		return
