@@ -255,6 +255,10 @@ func _unload_chunk(chunk_pos: Vector2i) -> void:
 # Crea el material compartido para el terreno voxel.
 # Usa la textura de KayKit BlockBits para que el mundo se vea con ese estilo.
 
+
+func is_chunk_loaded_at_world(world_pos: Vector3) -> bool:
+	var cp := world_to_chunk(world_pos)
+	return _chunks.has(cp)
 func toggle_chunk_debug() -> void:
 	_chunk_debug_enabled = not _chunk_debug_enabled
 	if _chunk_debug_enabled:

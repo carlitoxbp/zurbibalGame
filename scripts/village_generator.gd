@@ -745,6 +745,11 @@ func _process_pending_npc_spawns() -> void:
 		if not near:
 			remaining.append(item)
 			continue
+		# Esperar a que el chunk del NPC este cargado (con colision/piso).
+		if cm != null and cm.has_method("is_chunk_loaded_at_world"):
+			if not cm.is_chunk_loaded_at_world(pos):
+				remaining.append(item)
+				continue
 
 		var role := String(item.get("role", "aldeano"))
 		var npc_name := String(item.get("name", "Aldeano"))
@@ -755,7 +760,7 @@ func _process_pending_npc_spawns() -> void:
 		if _npc_already_exists(role, pos):
 			continue
 
-		_spawn_npc_direct(npc_name, role, model_path, pos, look_at_pos)
+		_spawn_npc_direct(npc_name, role, model_path, pos + Vector3(0, 0.5, 0), look_at_pos)
 	_pending_npc_spawns = remaining
 
 func _npc_already_exists(role: String, pos: Vector3) -> bool:
