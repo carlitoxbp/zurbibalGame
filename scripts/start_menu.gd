@@ -18,6 +18,8 @@ extends Control
 
 var _tree_option: OptionButton = null
 var _mob_option: OptionButton = null
+var _res_option: OptionButton = null
+var _fullscreen_check: CheckBox = null
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -174,6 +176,32 @@ func _build_settings_ui() -> void:
 	vbox.add_child(_mob_option)
 	vbox.move_child(_mob_option, max(0, vbox.get_child_count() - 2))
 
+	# Resolucion
+	var res_label := Label.new()
+	res_label.text = "Resolucion"
+	vbox.add_child(res_label)
+	vbox.move_child(res_label, max(0, vbox.get_child_count() - 2))
+
+	_res_option = OptionButton.new()
+	var gs := get_node_or_null("/root/GameSettings")
+	var res_count := 4
+	if gs != null and gs.has_method("get_resolution_options"):
+		res_count = gs.get_resolution_options().size()
+	for i in range(res_count):
+		var label := "%d" % i
+		if gs != null and gs.has_method("get_resolution_label"):
+			label = str(gs.get_resolution_label(i))
+		_res_option.add_item(label, i)
+	_res_option.item_selected.connect(_on_resolution_selected)
+	vbox.add_child(_res_option)
+	vbox.move_child(_res_option, max(0, vbox.get_child_count() - 2))
+
+	_fullscreen_check = CheckBox.new()
+	_fullscreen_check.text = "Pantalla completa"
+	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
+	vbox.add_child(_fullscreen_check)
+	vbox.move_child(_fullscreen_check, max(0, vbox.get_child_count() - 2))
+
 	_refresh_settings_ui()
 
 func _refresh_settings_ui() -> void:
@@ -184,6 +212,10 @@ func _refresh_settings_ui() -> void:
 		_tree_option.select(int(gs.get_tree_preset_index()))
 	if _mob_option != null:
 		_mob_option.select(int(gs.get_mob_preset_index()))
+	if _res_option != null:
+		_res_option.select(clampi(int(gs.window_size_index), 0, max(0, _res_option.item_count - 1)))
+	if _fullscreen_check != null:
+		_fullscreen_check.button_pressed = bool(gs.fullscreen_enabled)
 
 func _on_tree_option_selected(index: int) -> void:
 	var gs := get_node_or_null("/root/GameSettings")
@@ -198,6 +230,20 @@ func _on_mob_option_selected(index: int) -> void:
 		return
 	gs.apply_mob_preset(index)
 	_set_status("Ajuste de mobs guardado.")
+
+func _on_resolution_selected(index: int) -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	gs.set_window_size_index(index)
+	_set_status("Resolucion guardada.")
+
+func _on_fullscreen_toggled(enabled: bool) -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	gs.set_fullscreen_enabled(enabled)
+	_set_status("Modo de pantalla guardado.")
 
 func _on_settings_pressed() -> void:
 	_show_only_panel(settings_panel)

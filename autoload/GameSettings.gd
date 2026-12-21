@@ -15,8 +15,13 @@ var enemy_spawn_interval_night: float = 5.0
 var max_wild_animals: int = 7
 var animal_spawn_interval: float = 10.0
 
+# Video
+var window_size_index: int = 1 # 0=854x480,1=960x540,2=1280x720,3=1600x900
+var fullscreen_enabled: bool = false
+
 func _ready() -> void:
 	load_settings()
+	apply_video_settings()
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -30,6 +35,8 @@ func load_settings() -> void:
 	enemy_spawn_interval_night = float(cfg.get_value("mobs", "enemy_spawn_interval_night", enemy_spawn_interval_night))
 	max_wild_animals = int(cfg.get_value("mobs", "max_wild_animals", max_wild_animals))
 	animal_spawn_interval = float(cfg.get_value("mobs", "animal_spawn_interval", animal_spawn_interval))
+	window_size_index = int(cfg.get_value("video", "window_size_index", window_size_index))
+	fullscreen_enabled = bool(cfg.get_value("video", "fullscreen_enabled", fullscreen_enabled))
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -40,6 +47,8 @@ func save_settings() -> void:
 	cfg.set_value("mobs", "enemy_spawn_interval_night", enemy_spawn_interval_night)
 	cfg.set_value("mobs", "max_wild_animals", max_wild_animals)
 	cfg.set_value("mobs", "animal_spawn_interval", animal_spawn_interval)
+	cfg.set_value("video", "window_size_index", window_size_index)
+	cfg.set_value("video", "fullscreen_enabled", fullscreen_enabled)
 	cfg.save(SETTINGS_PATH)
 
 func apply_tree_preset(level: int) -> void:
@@ -97,3 +106,46 @@ func get_mob_preset_index() -> int:
 	if max_enemies >= 15:
 		return 2
 	return 1
+
+func get_resolution_options() -> Array[Vector2i]:
+	return [
+		Vector2i(854, 480),
+		Vector2i(960, 540),
+		Vector2i(1280, 720),
+		Vector2i(1600, 900),
+	]
+
+func get_resolution_label(index: int) -> String:
+	var opts := get_resolution_options()
+	var i := clampi(index, 0, opts.size() - 1)
+	var v: Vector2i = opts[i]
+	return "%dx%d" % [v.x, v.y]
+
+func apply_video_settings() -> void:
+	var opts := get_resolution_options()
+	var idx := clampi(window_size_index, 0, opts.size() - 1)
+	window_size_index = idx
+	var size: Vector2i = opts[idx]
+	if fullscreen_enabled:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(size)
+		# Centrar ventana.
+		var screen := DisplayServer.window_get_current_screen()
+		var screen_pos := DisplayServer.screen_get_position(screen)
+		var screen_size := DisplayServer.screen_get_size(screen)
+		var win_size := DisplayServer.window_get_size()
+		@warning_ignore("integer_division")
+		var pos := screen_pos + (screen_size - win_size) / 2
+		DisplayServer.window_set_position(pos)
+
+func set_window_size_index(index: int) -> void:
+	window_size_index = clampi(index, 0, get_resolution_options().size() - 1)
+	save_settings()
+	apply_video_settings()
+
+func set_fullscreen_enabled(enabled: bool) -> void:
+	fullscreen_enabled = enabled
+	save_settings()
+	apply_video_settings()
