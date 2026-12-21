@@ -21,10 +21,10 @@ static var _name_counter: int = 0
 
 # Modelos FBX (Quaternius) por tipo de animal.
 const MODELS := {
-	"lobo": "res://assets/Farm Animals Animated  by Quaternius/FBX/Pug.fbx",
+	"lobo": "res://assets/Farm Animals Animated  by Quaternius/FBX/Wolf.fbx",
 	"cerdo": "res://assets/Farm Animals Animated  by Quaternius/FBX/Pig.fbx",
 	"oveja": "res://assets/Farm Animals Animated  by Quaternius/FBX/Sheep.fbx",
-	"gallina": "res://assets/Farm Animals Animated  by Quaternius/FBX/Pug.fbx",
+	"gallina": "res://assets/Farm Animals Animated  by Quaternius/FBX/Chicken_001.fbx",
 	"caballo": "res://assets/Farm Animals Animated  by Quaternius/FBX/Horse.fbx",
 	"vaca": "res://assets/Farm Animals Animated  by Quaternius/FBX/Cow.fbx",
 	"llama": "res://assets/Farm Animals Animated  by Quaternius/FBX/Llama.fbx",
@@ -733,13 +733,13 @@ func _load_model() -> void:
 	var rot_y := 180.0
 	match animal_type:
 		"lobo":
-			s = 0.42
+			s = 0.55
 		"cerdo":
 			s = 0.32
 		"oveja":
 			s = 0.32
 		"gallina":
-			s = 0.25
+			s = 0.35
 		"caballo":
 			s = 0.32
 		"tiburon":
