@@ -185,7 +185,7 @@ func _try_generate_village_for_cell(cell: Vector2i) -> void:
 		return
 
 	var village := _build_village_layout(cell, center, gen)
-	if village.is_empty() or (village.get("parts", []) as Array).size() < 3:
+	if village.is_empty() or (village.get("parts", []) as Array).size() < 2:
 		# Reintentar mas tarde (evita bucle infinito/spam).
 		var fails := int(_failed_counts.get(key, 0)) + 1
 		_failed_counts[key] = fails
@@ -219,14 +219,10 @@ func _is_chunk_loaded(chunk_pos: Vector2i) -> bool:
 func _is_valid_village_center(center: Vector3, gen: WorldGenerator) -> bool:
 	# Distancia al spawn/jugador inicial aproximado.
 	var spawn := Vector3(8, 0, 8)
-	var p := get_tree().get_first_node_in_group("player")
-	if p != null and p is Node3D:
-		# spawn real puede variar, pero usamos 8,8 como referencia inicial y también posición actual mínima.
-		pass
 	if center.distance_to(spawn) < min_distance_from_spawn:
 		return false
 
-	# Separación con otras aldeas.
+	# Separacion con otras aldeas.
 	for v in _villages:
 		var c := _vec3_from_variant(v.get("center", Vector3.ZERO), Vector3.ZERO)
 		if c.distance_to(center) < min_distance_between_villages:
@@ -237,15 +233,10 @@ func _is_valid_village_center(center: Vector3, gen: WorldGenerator) -> bool:
 	if biome != WorldGenerator.Biome.PRADERA and biome != WorldGenerator.Biome.BOSQUE:
 		return false
 
-	# No agua / no océano.
+	# No agua / no oceano (solo centro; no se exige zona plana).
 	var h := gen.get_height(int(center.x), int(center.z))
 	if h <= WorldGenerator.SEA_LEVEL + 1:
 		return false
-
-	# Planitud en radio.
-	if not _is_area_flat(center, 10, gen, 4.5):
-		return false
-
 	return true
 
 func _is_area_flat(center: Vector3, radius: int, gen: WorldGenerator, max_delta: float) -> bool:
@@ -260,160 +251,45 @@ func _is_area_flat(center: Vector3, radius: int, gen: WorldGenerator, max_delta:
 	return true
 
 func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator) -> Dictionary:
-	var layout: Dictionary = {
-		"cell": {"x": cell.x, "y": cell.y},
-		"center": {"x": center.x, "y": center.y, "z": center.z},
-		"parts": []
-	}
-
 	var placed: Array[Dictionary] = []
-	var open_connectors: Array[Dictionary] = []
 
-	# 1) Pozo central.
-	var pozo := _place_part_layout(PART_POZO, center, 0.0, gen)
-	if pozo.is_empty():
-		return {}
-	var pozo_aabb: AABB = pozo.get("aabb", AABB())
-	if not _is_part_placement_valid_basic(pozo_aabb, placed, gen):
-		return {}
-	placed.append(pozo)
-	_append_connectors(open_connectors, pozo)
-
-	# Lista de piezas objetivo (2-3 casas, simple para rendimiento).
+	# 2-3 estructuras simples, cada una puede quedar en distinto chunk.
 	var house_count := _rng.randi_range(2, 3)
-	var to_place: Array[String] = [PART_CAMINO_RECTO, PART_CASA_PEQUENA]
-	for _i in range(house_count - 1):
+	var to_place: Array[String] = []
+	for _i in range(house_count):
 		to_place.append(PART_CASA_PEQUENA)
-	# Mezcla determinista ligera.
-	for i in range(to_place.size()):
-		var j := _rng.randi_range(0, to_place.size() - 1)
-		var tmp := to_place[i]
-		to_place[i] = to_place[j]
-		to_place[j] = tmp
-	# Priorizar caminos al principio.
-	to_place.sort_custom(func(a: String, b: String) -> bool:
-		return _part_priority(a) < _part_priority(b)
-	)
 
-	var guard := 0
-	while not open_connectors.is_empty() and placed.size() < max_buildings and guard < 200:
-		guard += 1
-		var conn: Dictionary = open_connectors.pop_front()
-		var placed_ok := false
-		var candidates := _candidates_for_connector(conn)
-		# Barajar candidatos.
-		for i in range(candidates.size()):
-			var j := _rng.randi_range(0, candidates.size() - 1)
-			var tmp = candidates[i]
-			candidates[i] = candidates[j]
-			candidates[j] = tmp
-		# Priorizar talleres que faltan, luego casas, luego caminos.
-		candidates.sort_custom(func(a: String, b: String) -> bool:
-			return _part_priority_for_need(a, placed) < _part_priority_for_need(b, placed)
-		)
-		for part_path in candidates:
-			if placed.size() >= max_buildings:
-				break
-			# Limitar talleres/casas repetidos.
-			if not _can_use_part(part_path, placed):
-				continue
-			var part_data := _try_fit_part_to_connector(part_path, conn, placed, gen)
-			if part_data.is_empty():
-				continue
-			placed.append(part_data)
-			_append_connectors(open_connectors, part_data)
-			placed_ok = true
-			break
-		# Si no se pudo colocar, simplemente se descarta el conector.
-		if not placed_ok:
-			pass
+	# Posiciones separadas (pueden cruzar chunks). Sin exigir zona plana.
+	var offsets: Array[Vector3] = [
+		Vector3(0, 0, 0),
+		Vector3(18, 0, 6),
+		Vector3(-16, 0, -10),
+		Vector3(8, 0, -20),
+		Vector3(-20, 0, 14),
+		Vector3(24, 0, -6),
+	]
+	# Mezcla ligera determinista de offsets.
+	for i in range(offsets.size()):
+		var j := _rng.randi_range(0, offsets.size() - 1)
+		var tmp: Vector3 = offsets[i]
+		offsets[i] = offsets[j]
+		offsets[j] = tmp
 
-	# Fallback: asegurar casas/talleres visibles alrededor del centro.
-	if placed.size() < 10:
-		_add_fallback_buildings(placed, center, gen)
-
-	# Asegurar mínimo 2 casas y máximo 3 por aldea.
-	_ensure_house_count(placed, center, gen, 2, 3)
-	# Si aún faltan piezas, forzar colocación en grilla cercana (solo evita agua/solapamiento).
-	_force_fill_village(placed, center, gen)
-
-	for p in placed:
-		(layout["parts"] as Array).append({
-			"path": p["path"],
-			"pos": {"x": p["pos"].x, "y": p["pos"].y, "z": p["pos"].z},
-			"rot_y": p["rot_y"],
-			"size": {"x": p["size"].x, "y": p["size"].y, "z": p["size"].z},
-			"role": p.get("role", "ninguno"),
-			"beds": p.get("beds", 0)
-		})
-	return layout
-
-func _part_priority(path: String) -> int:
-	if path == PART_CAMINO_RECTO:
-		return 0
-	if path == PART_CAMINO_ESQUINA:
-		return 1
-	if path == PART_GRANJA or path == PART_HERRERIA or path == PART_CARPINTERIA:
-		return 2
-	return 3
-
-func _force_fill_village(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
-	# Garantiza 2-3 estructuras aunque el ajuste por conectores falle.
-	var needed: Array[String] = []
-	for path in [PART_CASA_PEQUENA, PART_CASA_PEQUENA]:
-		if _can_use_part(path, placed):
-			needed.append(path)
-	if needed.is_empty():
-		return
-	var offsets: Array[Vector3] = []
-	for r in [7, 10, 13, 16]:
-		for dx in [-r, 0, r]:
-			for dz in [-r, 0, r]:
-				if dx == 0 and dz == 0:
-					continue
-				offsets.append(Vector3(dx, 0, dz))
-	# Añadir algunos intermedios.
-	for v in [Vector3(5,0,10), Vector3(-5,0,10), Vector3(10,0,5), Vector3(-10,0,5), Vector3(5,0,-10), Vector3(-5,0,-10), Vector3(10,0,-5), Vector3(-10,0,-5)]:
-		offsets.append(v)
 	var oi := 0
-	for path in needed:
+	for path in to_place:
 		var placed_ok := false
-		while oi < offsets.size() and not placed_ok:
-			var pos := center + offsets[oi]
-			oi += 1
-			for rot_steps in range(4):
-				var rot := float(rot_steps * 90)
-				var part_data := _place_part_layout(path, pos, rot, gen)
-				if part_data.is_empty():
-					continue
-				var aabb: AABB = part_data.get("aabb", AABB())
-				if not _is_part_placement_valid_basic(aabb, placed, gen):
-					continue
-				part_data["aabb"] = aabb
-				placed.append(part_data)
-				placed_ok = true
-				break
-		if placed.size() >= max_buildings:
-			break
-
-func _ensure_house_count(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator, min_houses: int, max_houses: int) -> void:
-	var house_count := 0
-	for p in placed:
-		var path := String(p.get("path", ""))
-		if path == PART_CASA_PEQUENA or path == PART_CASA_GRANDE:
-			house_count += 1
-	# Si faltan casas, agregar.
-	if house_count < min_houses:
-		var offsets := [
-			Vector3(12, 0, 4), Vector3(-12, 0, 4), Vector3(4, 0, 12), Vector3(4, 0, -12),
-			Vector3(-12, 0, -4), Vector3(12, 0, -4), Vector3(-4, 0, 12), Vector3(-4, 0, -12)
-		]
-		var oi := 0
-		while house_count < min_houses and oi < offsets.size():
-			var pos: Vector3 = center + offsets[oi]
-			oi += 1
+		var tries := 0
+		while not placed_ok and tries < offsets.size():
+			var off: Vector3 = offsets[(oi + tries) % offsets.size()]
+			tries += 1
+			var pos := center + off
+			# Buscar punto cercano no-agua en el mismo chunk/localidad.
+			var found_pos := _find_nearby_ground(pos, gen, 10)
+			if found_pos == Vector3.INF:
+				continue
+			pos = found_pos
 			var rot := float(_rng.randi_range(0, 3) * 90)
-			var part_data := _place_part_layout(PART_CASA_PEQUENA, pos, rot, gen)
+			var part_data := _place_part_layout(path, pos, rot, gen)
 			if part_data.is_empty():
 				continue
 			var aabb: AABB = part_data.get("aabb", AABB())
@@ -421,48 +297,39 @@ func _ensure_house_count(placed: Array[Dictionary], center: Vector3, gen: WorldG
 				continue
 			part_data["aabb"] = aabb
 			placed.append(part_data)
-			house_count += 1
-	# Si sobran casas (por guardados/cambios previos), no hacemos nada destructivo.
-
-func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
-	var needed := [PART_CASA_PEQUENA, PART_CASA_PEQUENA]
-	# Quitar los que ya existen/no caben.
-	var filtered: Array[String] = []
-	for path in needed:
-		if _can_use_part(path, placed):
-			filtered.append(path)
-	needed = filtered
-
-	var offsets := [
-		Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(0, 0, 8), Vector3(0, 0, -8),
-		Vector3(8, 0, 8), Vector3(-8, 0, 8), Vector3(8, 0, -8), Vector3(-8, 0, -8),
-		Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14),
-		Vector3(14, 0, 7), Vector3(-14, 0, 7), Vector3(7, 0, 14), Vector3(-7, 0, 14),
-		Vector3(14, 0, -7), Vector3(-14, 0, -7), Vector3(7, 0, -14), Vector3(-7, 0, -14)
-	]
-	var oi := 0
-	for path in needed:
-		var placed_ok := false
-		var tries := 0
-		while not placed_ok and tries < offsets.size():
-			var off: Vector3 = offsets[(oi + tries) % offsets.size()]
-			tries += 1
-			var pos := center + off
-			for rot_steps in range(4):
-				var rot := float(rot_steps * 90)
-				var part_data := _place_part_layout(path, pos, rot, gen)
-				if part_data.is_empty():
-					continue
-				var aabb: AABB = part_data.get("aabb", AABB())
-				if not _is_part_placement_valid_basic(aabb, placed, gen):
-					continue
-				part_data["aabb"] = aabb
-				placed.append(part_data)
-				placed_ok = true
-				oi += 1
-				break
+			placed_ok = true
+			oi = (oi + tries) % maxi(1, offsets.size())
 		if placed.size() >= max_buildings:
 			break
+
+	if placed.size() < 2:
+		return {}
+
+	return {
+		"cell": {"x": cell.x, "y": cell.y},
+		"center": {"x": center.x, "y": center.y, "z": center.z},
+		"parts": _parts_to_save(placed),
+	}
+
+func _find_nearby_ground(pos: Vector3, gen: WorldGenerator, radius: int) -> Vector3:
+	# Busca una posición no-agua cercana; no exige planitud.
+	var best := Vector3.INF
+	var best_dist := 999999.0
+	for z in range(-radius, radius + 1, 4):
+		for x in range(-radius, radius + 1, 4):
+			var wx := pos.x + float(x)
+			var wz := pos.z + float(z)
+			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
+			if h <= WorldGenerator.SEA_LEVEL + 1:
+				continue
+			var biome := gen.get_biome(int(floor(wx)), int(floor(wz)))
+			if biome != WorldGenerator.Biome.PRADERA and biome != WorldGenerator.Biome.BOSQUE:
+				continue
+			var d := float(x * x + z * z)
+			if d < best_dist:
+				best_dist = d
+				best = Vector3(wx, h, wz)
+	return best
 
 func _is_part_placement_valid_basic(aabb: AABB, placed: Array[Dictionary], gen: WorldGenerator) -> bool:
 	for p in placed:
@@ -789,6 +656,19 @@ func _add_cube(parent: Node3D, local_pos: Vector3, color: Color) -> void:
 	box.material = mat
 	parent.add_child(box)
 
+
+func _parts_to_save(placed: Array[Dictionary]) -> Array:
+	var out: Array = []
+	for p in placed:
+		var pos: Vector3 = p.get("pos", Vector3.ZERO)
+		out.append({
+			"path": String(p.get("path", "")),
+			"pos": {"x": pos.x, "y": pos.y, "z": pos.z},
+			"rot_y": float(p.get("rot_y", 0.0)),
+			"role": String(p.get("role", "ninguno")),
+			"beds": int(p.get("beds", 0)),
+		})
+	return out
 func _add_support_platform(part: Node3D) -> void:
 	var gen := _get_generator()
 	if gen == null:
@@ -892,7 +772,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 6
+const VILLAGE_LAYOUT_VERSION := 7
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
@@ -914,7 +794,7 @@ func load_from_save_data(villages_data: Array) -> void:
 		if int((v as Dictionary).get("layout_version", 0)) < VILLAGE_LAYOUT_VERSION:
 			continue
 		var parts_arr: Array = (v as Dictionary).get("parts", [])
-		if parts_arr.size() < 3:
+		if parts_arr.size() < 2:
 			continue
 		var cell_d: Dictionary = v.get("cell", {})
 		var key := _cell_key(Vector2i(int(cell_d.get("x", 0)), int(cell_d.get("y", 0))))
