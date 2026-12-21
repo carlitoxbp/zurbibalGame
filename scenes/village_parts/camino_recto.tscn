@@ -1,10 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/village_part.gd" id="1_script"]
-
-[sub_resource type="StandardMaterial3D" id="mat_path"]
-albedo_color = Color(0.52, 0.46, 0.36, 1)
-roughness = 1.0
+[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Cobblestone_Floor_1.obj" id="2_mesh"]
 
 [node name="CaminoRecto" type="Node3D"]
 script = ExtResource("1_script")
@@ -14,11 +11,13 @@ role = "ninguno"
 requiere_plano = true
 part_type = "path"
 
-[node name="Path" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
-use_collision = false
-size = Vector3(2.4, 0.1, 6)
-material = SubResource("mat_path")
+[node name="Floor1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1.2, 0, 0, 0, 1, 0, 0, 0, 1.2, 0, 0.02, -1.5)
+mesh = ExtResource("2_mesh")
+
+[node name="Floor2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1.2, 0, 0, 0, 1, 0, 0, 0, 1.2, 0, 0.02, 1.5)
+mesh = ExtResource("2_mesh")
 
 [node name="ConnectorA" type="Marker3D" parent="." groups=["village_connector"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -3)

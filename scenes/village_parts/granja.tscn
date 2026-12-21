@@ -1,6 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/village_part.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Prop_Cart_1_Hay.obj" id="2_cart"]
+[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Prop_Crate_1.obj" id="3_crate"]
 
 [sub_resource type="StandardMaterial3D" id="mat_wall"]
 albedo_color = Color(0.74, 0.64, 0.46, 1)
@@ -80,3 +82,10 @@ metadata/connector_type = "path"
 [node name="NPCSpawn" type="Marker3D" parent="." groups=["npc_spawn_point"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8, 0.2, 2.2)
 metadata/npc_role = "granjero"
+[node name="Cart" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0, 2.2)
+mesh = ExtResource("2_cart")
+
+[node name="Crate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.8, 0, 2.0)
+mesh = ExtResource("3_crate")
