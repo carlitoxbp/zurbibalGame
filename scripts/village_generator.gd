@@ -680,49 +680,33 @@ func _spawn_village_decorations(container: Node3D, village: Dictionary) -> void:
 		deco.name = "Deco_%d" % i
 		container.add_child(deco)
 		deco.global_position = pos
+		# Solo cubos 1x1 tipo bloques existentes.
 		match kind:
 			0:
-				# Caja
-				var box := CSGBox3D.new()
-				box.size = Vector3(0.8, 0.8, 0.8)
-				box.position = Vector3(0, 0.4, 0)
-				box.use_collision = true
-				var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.55,0.38,0.2); mat.roughness = 1.0
-				box.material = mat
-				deco.add_child(box)
+				# Cajón (tabla)
+				_add_cube(deco, Vector3(0,0.5,0), Color(0.72,0.52,0.28,1.0))
 			1:
-				# Barril simple
-				var cyl := CSGCylinder3D.new()
-				cyl.radius = 0.45
-				cyl.height = 0.9
-				cyl.sides = 8
-				cyl.position = Vector3(0, 0.45, 0)
-				cyl.use_collision = true
-				var mat2 := StandardMaterial3D.new(); mat2.albedo_color = Color(0.45,0.28,0.15); mat2.roughness = 1.0
-				cyl.material = mat2
-				deco.add_child(cyl)
+				# Pilar de madera
+				_add_cube(deco, Vector3(0,0.5,0), Color(0.45,0.30,0.15,1.0))
+				_add_cube(deco, Vector3(0,1.5,0), Color(0.45,0.30,0.15,1.0))
 			2:
-				# Poste de luz simple
-				var post := CSGBox3D.new()
-				post.size = Vector3(0.18, 2.2, 0.18)
-				post.position = Vector3(0, 1.1, 0)
-				var mat3 := StandardMaterial3D.new(); mat3.albedo_color = Color(0.35,0.25,0.15); mat3.roughness = 1.0
-				post.material = mat3
-				deco.add_child(post)
-				var lamp := CSGSphere3D.new()
-				lamp.radius = 0.25
-				lamp.position = Vector3(0, 2.2, 0)
-				var mat4 := StandardMaterial3D.new(); mat4.albedo_color = Color(1.0,0.9,0.6); mat4.emission_enabled = true; mat4.emission = Color(1.0,0.8,0.4); mat4.emission_energy_multiplier = 1.5
-				lamp.material = mat4
-				deco.add_child(lamp)
+				# Montón de piedra
+				_add_cube(deco, Vector3(0,0.5,0), Color(0.62,0.62,0.65,1.0))
+				_add_cube(deco, Vector3(1,0.5,0), Color(0.62,0.62,0.65,1.0))
 			_:
-				# Saco
-				var sack := CSGSphere3D.new()
-				sack.radius = 0.45
-				sack.position = Vector3(0, 0.35, 0)
-				var mat5 := StandardMaterial3D.new(); mat5.albedo_color = Color(0.62,0.56,0.42); mat5.roughness = 1.0
-				sack.material = mat5
-				deco.add_child(sack)
+				# Saco/arena
+				_add_cube(deco, Vector3(0,0.5,0), Color(0.86,0.78,0.55,1.0))
+
+func _add_cube(parent: Node3D, local_pos: Vector3, color: Color) -> void:
+	var box := CSGBox3D.new()
+	box.size = Vector3(1, 1, 1)
+	box.position = local_pos
+	box.use_collision = true
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 1.0
+	box.material = mat
+	parent.add_child(box)
 
 func _add_support_platform(part: Node3D) -> void:
 	var gen := _get_generator()
