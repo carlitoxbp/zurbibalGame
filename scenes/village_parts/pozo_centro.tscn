@@ -1,7 +1,14 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/village_part.gd" id="1_script"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Prop_Well_1.obj" id="2_well"]
+
+[sub_resource type="StandardMaterial3D" id="mat_stone"]
+albedo_color = Color(0.55, 0.55, 0.58, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_wood"]
+albedo_color = Color(0.45, 0.30, 0.18, 1)
+roughness = 1.0
 
 [node name="PozoCentro" type="Node3D"]
 script = ExtResource("1_script")
@@ -11,25 +18,57 @@ role = "ninguno"
 requiere_plano = false
 part_type = "plaza"
 
-[node name="Well" type="MeshInstance3D" parent="."]
-mesh = ExtResource("2_well")
+[node name="Base" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0.25,0)
+use_collision = true
+size = Vector3(2.2, 0.5, 2.2)
+material = SubResource("mat_stone")
+
+[node name="Pilar1" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-0.8,1.1,-0.8)
+use_collision = true
+size = Vector3(0.25, 1.8, 0.25)
+material = SubResource("mat_wood")
+
+[node name="Pilar2" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0.8,1.1,-0.8)
+use_collision = true
+size = Vector3(0.25, 1.8, 0.25)
+material = SubResource("mat_wood")
+
+[node name="Pilar3" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-0.8,1.1,0.8)
+use_collision = true
+size = Vector3(0.25, 1.8, 0.25)
+material = SubResource("mat_wood")
+
+[node name="Pilar4" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0.8,1.1,0.8)
+use_collision = true
+size = Vector3(0.25, 1.8, 0.25)
+material = SubResource("mat_wood")
+
+[node name="Techo" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,2.1,0)
+size = Vector3(2.4, 0.25, 2.4)
+material = SubResource("mat_wood")
 
 [node name="ConnectorN" type="Marker3D" parent="." groups=["village_connector"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2.5)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-2.5)
 metadata/connector_dir = Vector3(0, 0, -1)
 metadata/connector_type = "path"
 
 [node name="ConnectorS" type="Marker3D" parent="." groups=["village_connector"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.5)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,2.5)
 metadata/connector_dir = Vector3(0, 0, 1)
 metadata/connector_type = "path"
 
 [node name="ConnectorE" type="Marker3D" parent="." groups=["village_connector"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0, 0)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,2.5,0,0)
 metadata/connector_dir = Vector3(1, 0, 0)
 metadata/connector_type = "path"
 
 [node name="ConnectorW" type="Marker3D" parent="." groups=["village_connector"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0, 0)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-2.5,0,0)
 metadata/connector_dir = Vector3(-1, 0, 0)
 metadata/connector_type = "path"

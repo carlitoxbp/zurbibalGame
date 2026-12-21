@@ -1,19 +1,22 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/village_part.gd" id="1_script"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Stone_Floor_1.obj" id="2_floor"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Stone_Wall_5.obj" id="3_wall"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Stone_Doorway_Wide_Tall_2.obj" id="4_door"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Stucco_Window_Single_Wide_Tall.obj" id="5_window"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Roof_Straight_Side_Eave.obj" id="6_roof"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Prop_Cart_1_Hay.obj" id="7_cart"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Prop_Crate_1.obj" id="8_crate"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Prop_Hay_1.obj" id="9_hay"]
-[ext_resource type="ArrayMesh" path="res://assets/Modular Village/Stone_Wall_2.obj" id="10_fence"]
 
-[sub_resource type="StandardMaterial3D" id="mat_col"]
-transparency = 1
-albedo_color = Color(1, 1, 1, 0)
+[sub_resource type="StandardMaterial3D" id="mat_wall"]
+albedo_color = Color(0.76,0.70,0.50, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_roof"]
+albedo_color = Color(0.50,0.35,0.18, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_floor"]
+albedo_color = Color(0.45, 0.32, 0.20, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_door"]
+albedo_color = Color(0.35, 0.22, 0.12, 1)
+roughness = 1.0
 
 [node name="Granja" type="Node3D"]
 script = ExtResource("1_script")
@@ -23,122 +26,75 @@ role = "granjero"
 requiere_plano = true
 part_type = "house"
 
-[node name="Floor1" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,-1)
-mesh = ExtResource("2_floor")
-[node name="Floor2" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,-1)
-mesh = ExtResource("2_floor")
-[node name="Floor3" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,1)
-mesh = ExtResource("2_floor")
-[node name="Floor4" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,1)
-mesh = ExtResource("2_floor")
+[node name="Floor" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0.1,0)
+use_collision = true
+size = Vector3(6, 0.2, 6)
+material = SubResource("mat_floor")
 
-[node name="WallBack1" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,-2)
-mesh = ExtResource("3_wall")
-[node name="WallBack2" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,-2)
-mesh = ExtResource("5_window")
-[node name="WallLeft1" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,1,0,1,0,-1,0,0,-2,0,-1)
-mesh = ExtResource("3_wall")
-[node name="WallLeft2" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,1,0,1,0,-1,0,0,-2,0,1)
-mesh = ExtResource("3_wall")
-[node name="WallRight1" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,-1,0,1,0,1,0,0,2,0,-1)
-mesh = ExtResource("5_window")
-[node name="WallRight2" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,-1,0,1,0,1,0,0,2,0,1)
-mesh = ExtResource("3_wall")
-[node name="DoorFront" type="MeshInstance3D" parent="."]
-transform = Transform3D(-1,0,0,0,1,0,0,0,-1,0,0,2)
-mesh = ExtResource("4_door")
-[node name="WallFront1" type="MeshInstance3D" parent="."]
-transform = Transform3D(-1,0,0,0,1,0,0,0,-1,-2,0,2)
-mesh = ExtResource("3_wall")
-[node name="WallFront2" type="MeshInstance3D" parent="."]
-transform = Transform3D(-1,0,0,0,1,0,0,0,-1,2,0,2)
-mesh = ExtResource("3_wall")
+[node name="WallBack" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1.5999999999999999,-2.8)
+use_collision = true
+size = Vector3(6, 2.8, 0.4)
+material = SubResource("mat_wall")
 
-[node name="RoofL1" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,1,0,1,0,-1,0,0,-1,2.2,-1)
-mesh = ExtResource("6_roof")
-[node name="RoofL2" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,1,0,1,0,-1,0,0,-1,2.2,1)
-mesh = ExtResource("6_roof")
-[node name="RoofR1" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,-1,0,1,0,1,0,0,1,2.2,-1)
-mesh = ExtResource("6_roof")
-[node name="RoofR2" type="MeshInstance3D" parent="."]
-transform = Transform3D(0,0,-1,0,1,0,1,0,0,1,2.2,1)
-mesh = ExtResource("6_roof")
+[node name="WallLeft" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-2.8,1.5999999999999999,0)
+use_collision = true
+size = Vector3(0.4, 2.8, 6)
+material = SubResource("mat_wall")
 
-[node name="Cart" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,3.5,0,2.5)
-mesh = ExtResource("7_cart")
-[node name="Crate" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-3.2,0,2.2)
-mesh = ExtResource("8_crate")
-[node name="Hay1" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-3.5,0,-2.5)
-mesh = ExtResource("9_hay")
-[node name="Hay2" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,3.5,0,-2.8)
-mesh = ExtResource("9_hay")
+[node name="WallRight" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,2.8,1.5999999999999999,0)
+use_collision = true
+size = Vector3(0.4, 2.8, 6)
+material = SubResource("mat_wall")
 
-[node name="Fence1" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-3,0,4)
-mesh = ExtResource("10_fence")
-[node name="Fence2" type="MeshInstance3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,3,0,4)
-mesh = ExtResource("10_fence")
+[node name="WallFrontL" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1.8,1.5999999999999999,2.8)
+use_collision = true
+size = Vector3(2.4, 2.8, 0.4)
+material = SubResource("mat_wall")
+
+[node name="WallFrontR" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1.8,1.5999999999999999,2.8)
+use_collision = true
+size = Vector3(2.4, 2.8, 0.4)
+material = SubResource("mat_wall")
+
+[node name="WallFrontTop" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,2.6,2.8)
+use_collision = true
+size = Vector3(1.2, 0.7999999999999998, 0.4)
+material = SubResource("mat_wall")
+
+[node name="Door" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1.2,2.85)
+size = Vector3(1.0999999999999999, 2.0, 0.1)
+material = SubResource("mat_door")
+
+[node name="Roof" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,3.25,0)
+size = Vector3(6.6, 0.5, 6.6)
+material = SubResource("mat_roof")
+
+[node name="Campo1" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,3.2,0.12,-1.5)
+size = Vector3(2.2, 0.2, 2.2)
+material = SubResource("mat_floor")
+
+[node name="Campo2" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,3.2,0.12,1.2)
+size = Vector3(2.2, 0.2, 2.2)
+material = SubResource("mat_floor")
+
+[node name="Valla" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,3.2,0.5,2.8)
+use_collision = true
+size = Vector3(2.6, 0.8, 0.2)
+material = SubResource("mat_door")
 
 [node name="ConnectorDoor" type="Marker3D" parent="." groups=["village_connector"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4.5)
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,3.8)
 metadata/connector_dir = Vector3(0, 0, 1)
 metadata/connector_type = "path"
-[node name="Col_Floor" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,0,-0.05,0)
-use_collision = true
-size = Vector3(4.5,0.1,4.5)
-material = SubResource("mat_col")
-
-[node name="Col_Back" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1.2,-2)
-use_collision = true
-size = Vector3(4.2,2.4,0.3)
-material = SubResource("mat_col")
-
-[node name="Col_Left" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-2,1.2,0)
-use_collision = true
-size = Vector3(0.3,2.4,4.2)
-material = SubResource("mat_col")
-
-[node name="Col_Right" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,2,1.2,0)
-use_collision = true
-size = Vector3(0.3,2.4,4.2)
-material = SubResource("mat_col")
-
-[node name="Col_FrontL" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,-1.4,1.2,2)
-use_collision = true
-size = Vector3(1.4,2.4,0.3)
-material = SubResource("mat_col")
-
-[node name="Col_FrontR" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,1.4,1.2,2)
-use_collision = true
-size = Vector3(1.4,2.4,0.3)
-material = SubResource("mat_col")
-
-[node name="Col_FrontTop" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,0,2.1,2)
-use_collision = true
-size = Vector3(1.4,0.6,0.3)
-material = SubResource("mat_col")
