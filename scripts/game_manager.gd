@@ -13,9 +13,11 @@ var unlocked_resources: Dictionary = {
 
 # Lista de posiciones de antorchas activas (para bloquear spawn de enemigos).
 var torch_positions: Array[Vector3] = []
+var campfire_positions: Array[Vector3] = []
 
 # Radio en el que una antorcha evita spawns.
 @export var torch_safe_radius: float = 10.0
+@export var campfire_safe_radius: float = 30.0
 
 func _ready() -> void:
 	add_to_group("game_manager")
@@ -44,6 +46,20 @@ func unregister_torch(world_pos: Vector3) -> void:
 			return
 
 # Comprueba si una posición está dentro del radio seguro de alguna antorcha.
+# Registra una fogata (radio grande para evitar spawns).
+func register_campfire(world_pos: Vector3) -> void:
+	for p in campfire_positions:
+		if p.distance_to(world_pos) < 0.5:
+			return
+	campfire_positions.append(world_pos)
+
+func unregister_campfire(world_pos: Vector3) -> void:
+	for i in range(campfire_positions.size() - 1, -1, -1):
+		if campfire_positions[i].distance_to(world_pos) < 0.5:
+			campfire_positions.remove_at(i)
+			return
+
+# Comprueba si una posicion esta dentro del radio seguro de alguna antorcha/fogata.
 func is_near_torch(world_pos: Vector3, radius: float = -1.0) -> bool:
 	var r: float = radius
 	if r < 0.0:
@@ -51,9 +67,11 @@ func is_near_torch(world_pos: Vector3, radius: float = -1.0) -> bool:
 	for p in torch_positions:
 		if p.distance_to(world_pos) <= r:
 			return true
+	for p in campfire_positions:
+		if p.distance_to(world_pos) <= maxf(r, campfire_safe_radius):
+			return true
 	return false
 
-# Devuelve el nodo del ciclo día/noche si existe.
 func get_day_night() -> Node:
 	return get_tree().get_first_node_in_group("day_night")
 

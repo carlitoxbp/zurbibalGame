@@ -100,25 +100,59 @@ func _update_info_label(near: bool) -> void:
 	label.modulate = Color(1.0, 0.95, 0.7, 1.0)
 	label.visible = near
 	if near:
-		label.text = "%s\n[Clic derecho] Hablar / Craftear" % get_role_description()
+		if _is_crafter_role():
+			label.text = "%s\n[Clic derecho] Hablar / Craftear" % get_role_description()
+		else:
+			label.text = "%s\n[Clic derecho] Hablar" % get_role_description()
 
 func get_role_description() -> String:
 	match npc_role:
 		"herrero":
 			return "Herrero: fabrica armas y herramientas de metal."
 		"carpintero":
-			return "Carpintero: fabrica madera, bloques y herramientas básicas."
+			return "Carpintero: fabrica madera, bloques y herramientas basicas."
 		"granjero":
-			return "Granjero: prepara comida, cuerda, cebo y útiles."
+			return "Granjero: prepara comida, cuerda, cebo y utiles."
 		_:
-			return "Aldeano: puede ayudarte con crafteos."
+			return "Aldeano: descansa junto a la fogata."
+
+func _is_crafter_role() -> bool:
+	return npc_role in ["herrero", "carpintero", "granjero"]
+
+func _random_encouragement() -> String:
+	var msgs := [
+		"Animo! La aldea sigue en pie gracias a ti.",
+		"Descansa un poco junto al fuego.",
+		"Hoy es un buen dia para explorar.",
+		"No te rindas, aventurero.",
+		"Si escuchas monstruos, mantente cerca de la luz.",
+		"Buen trabajo! Sigue asi.",
+		"La noche es dura, pero tu eres mas.",
+		"Recuerda comer y cuidar tu vida."
+	]
+	return msgs[randi() % msgs.size()]
 
 func interact(player: Node) -> void:
 	if player == null:
 		return
-	# Animación de interacción (sin girar el NPC).
+	# Animacion de interaccion (sin girar el NPC).
 	_interact_anim_timer = 1.5
 	_play_npc_anim(["Interact", "Interect", "Interaction", "Talk", "Wave", "Pickup", "interact", "Idle"])
+
+	# NPCs de aldea (no crafteo): solo mensaje random.
+	if not _is_crafter_role():
+		var msg := _random_encouragement()
+		if player.has_method("_show_message"):
+			player._show_message("%s: %s" % [npc_name, msg])
+		else:
+			var hud := get_tree().get_first_node_in_group("hud")
+			if hud != null and hud.has_method("show_message"):
+				hud.show_message("%s: %s" % [npc_name, msg])
+		var info := get_node_or_null("InfoLabel")
+		if info != null and info is Label3D:
+			info.text = msg
+		return
+
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud == null:
 		return

@@ -583,6 +583,8 @@ func _instantiate_village(village: Dictionary) -> void:
 
 		# NPC por rol.
 		_spawn_role_npc_for_part(inst)
+		# Fogata + 3 aldeanos ambient (sin crafteo).
+		_spawn_campfire_group_for_part(inst)
 
 		# Debug.
 		if debug_draw:
@@ -678,6 +680,38 @@ func _add_support_platform(part: Node3D) -> void:
 	platform.material = mat
 	part.add_child(platform)
 
+
+func _spawn_campfire_group_for_part(part: Node3D) -> void:
+	var campfire := Node3D.new()
+	campfire.set_script(load("res://scripts/campfire.gd"))
+	campfire.name = "Campfire"
+	# Colocar fogata cerca de la estructura (fuera de la puerta).
+	campfire.position = Vector3(2.5, 0.0, 3.5)
+	part.add_child(campfire)
+
+	# 3 NPCs ambient alrededor de la fogata.
+	var npc_models := [
+		"res://assets/NPC/King/King.fbx",
+		"res://assets/NPC/Witch/Witch.fbx",
+		"res://assets/NPC/Animated Woman-nIItLV9nxS/Formal.fbx"
+	]
+	var npc_names := ["Aldeano", "Viajera", "Vecina"]
+	var offsets := [Vector3(-1.2, 0, -1.0), Vector3(1.2, 0, -1.0), Vector3(0, 0, 1.3)]
+	for i in range(3):
+		var npc := CharacterBody3D.new()
+		npc.set_script(load("res://scripts/npc.gd"))
+		npc.name = "AmbientNPC_%d" % i
+		npc.set("npc_name", npc_names[i])
+		npc.set("npc_role", "aldeano")
+		npc.set("model_path", npc_models[i])
+		part.add_child(npc)
+		npc.position = campfire.position + offsets[i]
+		var look_target := campfire.global_position
+		look_target.y = npc.global_position.y
+		if npc.global_position.distance_to(look_target) > 0.01:
+			npc.look_at(look_target, Vector3.UP)
+		npc.rotation.x = 0
+		npc.rotation.z = 0
 func _spawn_role_npc_for_part(part: Node3D) -> void:
 	var role := String(part.get("role")) if "role" in part else "ninguno"
 	if role == "" or role == "ninguno":
