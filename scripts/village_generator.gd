@@ -813,13 +813,26 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
+const VILLAGE_LAYOUT_VERSION := 2
+
 func get_save_data() -> Array:
-	return _villages.duplicate(true)
+	# Guardar con versión de layout para poder invalidar aldeas viejas.
+	var out: Array = []
+	for v in _villages:
+		if typeof(v) != TYPE_DICTIONARY:
+			continue
+		var vd: Dictionary = (v as Dictionary).duplicate(true)
+		vd["layout_version"] = VILLAGE_LAYOUT_VERSION
+		out.append(vd)
+	return out
 
 func load_from_save_data(villages_data: Array) -> void:
 	# Cargar aldeas guardadas (evita regeneración distinta).
 	for v in villages_data:
 		if typeof(v) != TYPE_DICTIONARY:
+			continue
+		# Ignorar layouts viejos (antes de casas 5x5 / cubos).
+		if int((v as Dictionary).get("layout_version", 0)) < VILLAGE_LAYOUT_VERSION:
 			continue
 		var cell_d: Dictionary = v.get("cell", {})
 		var key := _cell_key(Vector2i(int(cell_d.get("x", 0)), int(cell_d.get("y", 0))))
