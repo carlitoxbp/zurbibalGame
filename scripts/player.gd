@@ -894,7 +894,7 @@ func _try_use_or_place() -> void:
 		return
 
 	# Comer comida con clic derecho (ya que E abre crafteo).
-	if item_id == "bayas" or item_id == "hongos" or item_id == "carne_cocida" or item_id == "carne_cruda" or item_id == "zanahoria" or item_id == "carne_dragon":
+	if item_id == "bayas" or item_id == "hongos" or item_id == "carne_cocida" or item_id == "carne_cruda" or item_id == "zanahoria" or item_id == "carne_dragon" or item_id.begins_with("pez_") or item_id == "pez":
 		_try_consume_selected()
 		return
 
@@ -921,7 +921,8 @@ func _try_consume_selected() -> void:
 		return
 
 	# Solo alimentos.
-	if not (item_id == "bayas" or item_id == "hongos" or item_id == "carne_cocida" or item_id == "carne_cruda" or item_id == "zanahoria" or item_id == "carne_dragon"):
+	var is_fish_food := item_id.begins_with("pez_") or item_id == "pez"
+	if not (item_id == "bayas" or item_id == "hongos" or item_id == "carne_cocida" or item_id == "carne_cruda" or item_id == "zanahoria" or item_id == "carne_dragon" or is_fish_food):
 		_show_message("No puedes comer eso.")
 		return
 
@@ -955,6 +956,11 @@ func _try_consume_selected() -> void:
 		hunger = max_hunger
 		add_item("carne_dragon", -1)
 		_show_message("Comiste carne de dragón (vida y hambre al máximo)")
+	elif item_id.begins_with("pez_") or item_id == "pez":
+		health = minf(health + 8.0, max_health)
+		hunger = minf(hunger + 20.0, max_hunger)
+		add_item(item_id, -1)
+		_show_message("Comiste pescado (+vida +hambre)")
 
 	_update_hud()
 
