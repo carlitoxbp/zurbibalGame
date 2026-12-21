@@ -1,6 +1,6 @@
 extends Node
 # Genera nodos de mineral en el mundo usando assets de KayKit.
-# Coloca minerales en superficie/zonas rocosas para que el jugador pueda picarlos.
+# Coloca minerales bajo tierra para que el jugador deba cavar/picar para encontrarlos.
 
 @export var max_minerals: int = 18
 @export var spawn_interval: float = 8.0
@@ -46,7 +46,12 @@ func _process(delta: float) -> void:
 		if mineral_type == "":
 			continue
 
-		var pos := Vector3(float(wx) + 0.5, float(surface_y), float(wz) + 0.5)
+		# Spawnear bajo tierra (no en superficie).
+		var depth := randf_range(2.0, 6.0)
+		var underground_y := float(surface_y) - depth
+		if underground_y < 2.0:
+			continue
+		var pos := Vector3(float(wx) + 0.5, underground_y, float(wz) + 0.5)
 		_spawn_mineral(mineral_type, pos)
 		return
 
