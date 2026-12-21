@@ -763,7 +763,8 @@ func _get_player() -> Node3D:
 
 # Indica si el animal puede ser montado.
 func is_mountable() -> bool:
-	return is_tamed and animal_type == "caballo" and health > 0.0
+	# Montura de caballos desactivada temporalmente por bug.
+	return false
 
 # Montar/desmontar.
 func set_mounted(mounted: bool) -> void:
