@@ -662,8 +662,7 @@ func _instantiate_village(village: Dictionary) -> void:
 		if debug_draw:
 			_add_debug_for_part(inst)
 
-	# Decoraciones simples alrededor.
-	_spawn_village_decorations(container, village)
+	# Sin decoraciones random (solo estructuras de bloques).
 
 func _spawn_village_decorations(container: Node3D, village: Dictionary) -> void:
 	var centerd: Dictionary = village.get("center", {})
