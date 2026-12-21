@@ -365,7 +365,7 @@ func _ensure_house_count(placed: Array[Dictionary], center: Vector3, gen: WorldG
 
 func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
 	var needed := [PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA]
-	# Quitar los que ya existen.
+	# Quitar los que ya existen/no caben.
 	var filtered: Array[String] = []
 	for path in needed:
 		if _can_use_part(path, placed):
@@ -373,9 +373,11 @@ func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: Wo
 	needed = filtered
 
 	var offsets := [
-		Vector3(10, 0, 0), Vector3(-10, 0, 0), Vector3(0, 0, 10), Vector3(0, 0, -10),
-		Vector3(10, 0, 10), Vector3(-10, 0, 10), Vector3(10, 0, -10), Vector3(-10, 0, -10),
-		Vector3(16, 0, 0), Vector3(-16, 0, 0), Vector3(0, 0, 16), Vector3(0, 0, -16)
+		Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(0, 0, 8), Vector3(0, 0, -8),
+		Vector3(8, 0, 8), Vector3(-8, 0, 8), Vector3(8, 0, -8), Vector3(-8, 0, -8),
+		Vector3(14, 0, 0), Vector3(-14, 0, 0), Vector3(0, 0, 14), Vector3(0, 0, -14),
+		Vector3(14, 0, 7), Vector3(-14, 0, 7), Vector3(7, 0, 14), Vector3(-7, 0, 14),
+		Vector3(14, 0, -7), Vector3(-14, 0, -7), Vector3(7, 0, -14), Vector3(-7, 0, -14)
 	]
 	var oi := 0
 	for path in needed:
@@ -385,18 +387,19 @@ func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: Wo
 			var off: Vector3 = offsets[(oi + tries) % offsets.size()]
 			tries += 1
 			var pos := center + off
-			var rot := float(_rng.randi_range(0, 3) * 90)
-			var part_data := _place_part_layout(path, pos, rot, gen)
-			if part_data.is_empty():
-				continue
-			var aabb: AABB = part_data.get("aabb", AABB())
-			if not _is_part_placement_valid_basic(aabb, placed, gen):
-				continue
-			# Aceptar.
-			part_data["aabb"] = aabb
-			placed.append(part_data)
-			placed_ok = true
-			oi += 1
+			for rot_steps in range(4):
+				var rot := float(rot_steps * 90)
+				var part_data := _place_part_layout(path, pos, rot, gen)
+				if part_data.is_empty():
+					continue
+				var aabb: AABB = part_data.get("aabb", AABB())
+				if not _is_part_placement_valid_basic(aabb, placed, gen):
+					continue
+				part_data["aabb"] = aabb
+				placed.append(part_data)
+				placed_ok = true
+				oi += 1
+				break
 		if placed.size() >= max_buildings:
 			break
 
@@ -418,7 +421,7 @@ func _is_part_placement_valid_basic(aabb: AABB, placed: Array[Dictionary], gen: 
 				return false
 			min_h = minf(min_h, h)
 			max_h = maxf(max_h, h)
-	if (max_h - min_h) > 5.5:
+	if (max_h - min_h) > 7.5:
 		return false
 	return true
 
@@ -632,21 +635,21 @@ func _is_part_placement_valid(node: Node3D, aabb: AABB, placed: Array[Dictionary
 		if a.intersects(other.grow(-0.35)):
 			return false
 
-	# Terreno/agua/pendiente.
+	# Terreno/agua/pendiente (tolerante: la plataforma de soporte compensa desnivel).
 	var min_h := 99999.0
 	var max_h := -99999.0
-	var sx := int(clampf(aabb.size.x, 2, 16))
-	var sz := int(clampf(aabb.size.z, 2, 16))
-	for zi in range(sz + 1):
-		for xi in range(sx + 1):
-			var wx := aabb.position.x + (float(xi) / maxf(1.0, float(sx))) * aabb.size.x
-			var wz := aabb.position.z + (float(zi) / maxf(1.0, float(sz))) * aabb.size.z
+	var samples := 4
+	for zi in range(samples + 1):
+		for xi in range(samples + 1):
+			var wx := aabb.position.x + (float(xi) / float(samples)) * aabb.size.x
+			var wz := aabb.position.z + (float(zi) / float(samples)) * aabb.size.z
 			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
 			if h <= WorldGenerator.SEA_LEVEL + 1:
 				return false
 			min_h = minf(min_h, h)
 			max_h = maxf(max_h, h)
-	if (max_h - min_h) > 4.0:
+	# Permitir más pendiente; _add_support_platform rellena debajo.
+	if (max_h - min_h) > 7.5:
 		return false
 	return true
 
@@ -846,7 +849,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 3
+const VILLAGE_LAYOUT_VERSION := 4
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
@@ -864,8 +867,11 @@ func load_from_save_data(villages_data: Array) -> void:
 	for v in villages_data:
 		if typeof(v) != TYPE_DICTIONARY:
 			continue
-		# Ignorar layouts viejos (antes de casas 5x5 / cubos).
+		# Ignorar layouts viejos o incompletos (aldeas con 1 sola estructura).
 		if int((v as Dictionary).get("layout_version", 0)) < VILLAGE_LAYOUT_VERSION:
+			continue
+		var parts_arr: Array = (v as Dictionary).get("parts", [])
+		if parts_arr.size() < 4:
 			continue
 		var cell_d: Dictionary = v.get("cell", {})
 		var key := _cell_key(Vector2i(int(cell_d.get("x", 0)), int(cell_d.get("y", 0))))
