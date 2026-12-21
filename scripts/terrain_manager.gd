@@ -133,9 +133,12 @@ func _apply_completed_results() -> void:
 			count += 1
 			continue
 		_pending.erase(pos)
-		if not _is_chunk_wanted(pos) or _chunks.has(pos):
+		if not _is_chunk_wanted(pos):
 			count += 1
 			continue
+		# Si ya existe (regeneración), reemplazar manteniendo colisión hasta tener el nuevo.
+		if _chunks.has(pos):
+			_unload_chunk(pos)
 		_create_chunk_node(pos, result["mesh"])
 		count += 1
 
@@ -306,29 +309,44 @@ func get_generator() -> WorldGenerator:
 	_overrides_mutex.unlock()
 	return generator
 
-func dig_terrain(world_pos: Vector3, radius: int = 0, amount: int = 1) -> bool:
-	# Baja el terreno en una pequeña zona. Devuelve true si modificó algo.
-	var wx0 := int(floor(world_pos.x))
-	var wz0 := int(floor(world_pos.z))
+func dig_terrain(world_pos: Vector3, radius: int = 1, amount: int = 1) -> bool:
+	# Baja el terreno en una pequeña zona (alineada a la grilla real del mesh).
+	# Usa puntos muestreados del terreno para que el cambio sí se vea.
 	var changed_chunks: Dictionary = {}
 	var changed := false
+
+	# Encontrar el punto de muestra más cercano en la grilla del chunk.
+	var step := float(CHUNK_SIZE) / float(CHUNK_RES)
+	var origin_chunk := world_to_chunk(world_pos)
+	var origin_x := origin_chunk.x * CHUNK_SIZE
+	var origin_z := origin_chunk.y * CHUNK_SIZE
+	var local_x := clampf(world_pos.x - float(origin_x), 0.0, float(CHUNK_SIZE))
+	var local_z := clampf(world_pos.z - float(origin_z), 0.0, float(CHUNK_SIZE))
+	var center_ix := int(clamp(round(local_x / step), 0, CHUNK_RES))
+	var center_iz := int(clamp(round(local_z / step), 0, CHUNK_RES))
 
 	_overrides_mutex.lock()
 	for dz in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
-			if dx * dx + dz * dz > radius * radius:
-				continue
-			var wx := wx0 + dx
-			var wz := wz0 + dz
+			var ix := center_ix + dx
+			var iz := center_iz + dz
+			# Permitir salir del chunk (afecta vecino) usando coords mundo reales.
+			var sample_local_x := float(ix) * step
+			var sample_local_z := float(iz) * step
+			var wx := origin_x + int(floor(sample_local_x))
+			var wz := origin_z + int(floor(sample_local_z))
 			var key := "%d,%d" % [wx, wz]
 			var base_h := int(generator.get_base_height(wx, wz))
 			var current_h := int(_height_overrides.get(key, base_h))
-			# Limitar excavación.
-			if current_h <= 1:
+			# Limitar excavación para evitar agujeros infinitos.
+			if current_h <= 2:
 				continue
 			_height_overrides[key] = current_h - amount
 			changed = true
-			changed_chunks[world_to_chunk(Vector3(wx, 0, wz))] = true
+			var cp := world_to_chunk(Vector3(wx, 0, wz))
+			changed_chunks[cp] = true
+			# Si está en borde de chunk, regenerar también vecino.
+			_mark_neighbor_chunks_for_border(wx, wz, changed_chunks)
 	# Mantener copia en generator principal.
 	generator.height_overrides = _height_overrides.duplicate(true)
 	_overrides_mutex.unlock()
@@ -340,12 +358,26 @@ func dig_terrain(world_pos: Vector3, radius: int = 0, amount: int = 1) -> bool:
 		_regenerate_chunk(chunk_pos as Vector2i)
 	return true
 
+func _mark_neighbor_chunks_for_border(wx: int, wz: int, changed_chunks: Dictionary) -> void:
+	# Si el punto cae justo en borde de chunk, refrescar chunks vecinos para evitar huecos.
+	var local_x := posmod(wx, CHUNK_SIZE)
+	var local_z := posmod(wz, CHUNK_SIZE)
+	var cp := world_to_chunk(Vector3(wx, 0, wz))
+	changed_chunks[cp] = true
+	if local_x <= 1:
+		changed_chunks[Vector2i(cp.x - 1, cp.y)] = true
+	if local_x >= CHUNK_SIZE - 2:
+		changed_chunks[Vector2i(cp.x + 1, cp.y)] = true
+	if local_z <= 1:
+		changed_chunks[Vector2i(cp.x, cp.y - 1)] = true
+	if local_z >= CHUNK_SIZE - 2:
+		changed_chunks[Vector2i(cp.x, cp.y + 1)] = true
+
 func _regenerate_chunk(chunk_pos: Vector2i) -> void:
 	# Invalidar versión para descartar resultados viejos.
 	_chunk_versions[chunk_pos] = int(_chunk_versions.get(chunk_pos, 0)) + 1
-	# Quitar nodo actual y volver a encolar.
-	if _chunks.has(chunk_pos):
-		_unload_chunk(chunk_pos)
+	# No descargar el chunk viejo aquí: se reemplaza cuando llegue el nuevo
+	# para evitar que el jugador caiga al vacío.
 	_pending.erase(chunk_pos)
 	# Si está cerca del jugador, regenerar ahora.
 	if _is_chunk_wanted(chunk_pos):

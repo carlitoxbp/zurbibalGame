@@ -695,7 +695,7 @@ func _try_attack() -> void:
 			var cm := get_tree().get_first_node_in_group("chunk_manager")
 			if cm != null and cm.has_method("dig_terrain"):
 				var hit_pos: Vector3 = result.get("position", global_position)
-				var dug := bool(cm.dig_terrain(hit_pos, 0, 1))
+				var dug := bool(cm.dig_terrain(hit_pos, 1, 1))
 				if dug:
 					_consume_tool_durability(selected_tool)
 					_show_message("Cavaste el suelo")
