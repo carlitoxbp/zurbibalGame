@@ -259,8 +259,11 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 	placed.append(pozo)
 	_append_connectors(open_connectors, pozo)
 
-	# Lista de piezas objetivo.
-	var to_place: Array[String] = [PART_CAMINO_RECTO, PART_CAMINO_RECTO, PART_CASA_PEQUENA, PART_GRANJA, PART_CASA_GRANDE, PART_HERRERIA, PART_CARPINTERIA, PART_CAMINO_ESQUINA, PART_CASA_PEQUENA]
+	# Lista de piezas objetivo (3-5 casas).
+	var house_count := _rng.randi_range(3, 5)
+	var to_place: Array[String] = [PART_CAMINO_RECTO, PART_CAMINO_RECTO, PART_GRANJA, PART_HERRERIA, PART_CARPINTERIA, PART_CAMINO_ESQUINA]
+	for _i in range(house_count):
+		to_place.append(PART_CASA_PEQUENA)
 	# Mezcla determinista ligera.
 	for i in range(to_place.size()):
 		var j := _rng.randi_range(0, to_place.size() - 1)
@@ -330,7 +333,7 @@ func _part_priority(path: String) -> int:
 	return 3
 
 func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
-	var needed := [PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA, PART_CASA_PEQUENA, PART_CASA_GRANDE, PART_CASA_PEQUENA]
+	var needed := [PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA, PART_CASA_PEQUENA, PART_CASA_PEQUENA]
 	# Quitar los que ya existen.
 	var filtered: Array[String] = []
 	for path in needed:
@@ -428,7 +431,7 @@ func _can_use_part(path: String, placed: Array[Dictionary]) -> bool:
 		PART_CASA_GRANDE:
 			return c < 2
 		PART_CASA_PEQUENA:
-			return c < 3
+			return c < 6
 		PART_CAMINO_RECTO:
 			return c < 6
 		PART_CAMINO_ESQUINA:
