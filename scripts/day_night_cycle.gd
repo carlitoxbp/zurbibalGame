@@ -18,6 +18,16 @@ var _angle: float = 0.0
 # Indica si actualmente es de noche (sol bajo el horizonte).
 var is_night: bool = false
 
+func get_time_text() -> String:
+	# Mapea el angulo del ciclo a una hora simple 24h.
+	var a := fmod(_angle + 360.0, 360.0)
+	# Ajuste para que amanecer/mediodia/tarde/noche sean razonables.
+	var hour_float := fmod((a / 360.0) * 24.0 + 6.0, 24.0)
+	var h := int(floor(hour_float)) % 24
+	var m := int(floor(fmod(hour_float, 1.0) * 60.0))
+	var period := "Noche" if is_night else "Dia"
+	return "%02d:%02d (%s)" % [h, m, period]
+
 # Señal emitida cuando cambia de día a noche o viceversa.
 signal night_changed(is_night_now: bool)
 

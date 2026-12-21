@@ -31,6 +31,8 @@ var _hotbar_signature: String = ""
 # Red / multiplayer HUD.
 var _net_label: Label = null
 var _net_timer: float = 0.0
+var _clock_label: Label = null
+var _clock_timer: float = 0.0
 
 # Consola/chat de comandos.
 var _console_panel: PanelContainer = null
@@ -43,6 +45,15 @@ var _hovered_inventory_item: String = ""
 @onready var inventory_panel: PanelContainer = $InventoryPanel
 @onready var inventory_list: VBoxContainer = $InventoryPanel/InventoryVBox/InventoryScroll/InventoryList
 
+
+func _update_clock_label() -> void:
+	if _clock_label == null:
+		return
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("get_time_text"):
+		_clock_label.text = "Hora: %s" % str(dn.get_time_text())
+	else:
+		_clock_label.text = "Hora: --:--"
 func _update_net_label() -> void:
 	if _net_label == null:
 		return
@@ -301,10 +312,18 @@ func _ready() -> void:
 		inventory_panel.item_id = ""
 		inventory_panel.slot_index = -1
 
-	# Label de red (jugadores/ping/conexión).
+	# Reloj (hora y dia/noche)
+	_clock_label = Label.new()
+	_clock_label.name = "ClockLabel"
+	_clock_label.position = Vector2(16, 188)
+	_clock_label.size = Vector2(260, 24)
+	add_child(_clock_label)
+	_update_clock_label()
+
+	# Label de red (jugadores/ping/conexion).
 	_net_label = Label.new()
 	_net_label.name = "NetLabel"
-	_net_label.position = Vector2(16, 210)
+	_net_label.position = Vector2(16, 214)
 	_net_label.size = Vector2(380, 120)
 	_net_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_net_label)
@@ -312,6 +331,10 @@ func _ready() -> void:
 	_setup_console()
 
 func _process(delta: float) -> void:
+	_clock_timer -= delta
+	if _clock_timer <= 0.0:
+		_clock_timer = 0.5
+		_update_clock_label()
 	# Oculta el mensaje temporal tras unos segundos.
 	if _message_timer > 0.0:
 		_message_timer -= delta
