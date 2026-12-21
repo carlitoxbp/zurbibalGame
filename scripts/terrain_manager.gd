@@ -218,6 +218,9 @@ func _build_chunk_mesh(gen: WorldGenerator, chunk_pos: Vector2i) -> Dictionary:
 			_add_tri(vertices, normals, colors, indices, collision, p00, p10, p11, gen, origin_x, origin_z)
 			_add_tri(vertices, normals, colors, indices, collision, p00, p11, p01, gen, origin_x, origin_z)
 
+	# Faldas laterales para evitar ver el vacío en bordes/lomas y cerrar colisión.
+	_add_chunk_skirts(gen, origin_x, origin_z, step, vertices, normals, colors, indices, collision)
+
 	# Agua plana por chunk (si hay zona bajo nivel de mar).
 	var has_water := false
 	for z in range(CHUNK_RES + 1):
@@ -285,6 +288,76 @@ func _color_for_point(gen: WorldGenerator, wx: int, wz: int, y: float) -> Color:
 			return Color(0.45, 0.52, 0.35)
 		_:
 			return Color(0.3, 0.6, 0.3)
+
+func _add_chunk_skirts(gen: WorldGenerator, origin_x: int, origin_z: int, step: float, vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, collision: PackedVector3Array) -> void:
+	var bottom_y := 0.0
+	# Borde norte (z=0)
+	for i in range(CHUNK_RES):
+		var x0 := float(i) * step
+		var x1 := x0 + step
+		var z := 0.0
+		var p0 := _point(gen, origin_x, origin_z, x0, z)
+		var p1 := _point(gen, origin_x, origin_z, x1, z)
+		var b0 := Vector3(p0.x, bottom_y, p0.z)
+		var b1 := Vector3(p1.x, bottom_y, p1.z)
+		_add_tri_raw(vertices, normals, colors, indices, collision, p1, p0, b0, Color(0.35, 0.28, 0.20))
+		_add_tri_raw(vertices, normals, colors, indices, collision, p1, b0, b1, Color(0.35, 0.28, 0.20))
+	# Borde sur (z=CHUNK_SIZE)
+	for i in range(CHUNK_RES):
+		var x0 := float(i) * step
+		var x1 := x0 + step
+		var z := float(CHUNK_SIZE)
+		var p0 := _point(gen, origin_x, origin_z, x0, z)
+		var p1 := _point(gen, origin_x, origin_z, x1, z)
+		var b0 := Vector3(p0.x, bottom_y, p0.z)
+		var b1 := Vector3(p1.x, bottom_y, p1.z)
+		_add_tri_raw(vertices, normals, colors, indices, collision, p0, p1, b1, Color(0.35, 0.28, 0.20))
+		_add_tri_raw(vertices, normals, colors, indices, collision, p0, b1, b0, Color(0.35, 0.28, 0.20))
+	# Borde oeste (x=0)
+	for i in range(CHUNK_RES):
+		var z0 := float(i) * step
+		var z1 := z0 + step
+		var x := 0.0
+		var p0 := _point(gen, origin_x, origin_z, x, z0)
+		var p1 := _point(gen, origin_x, origin_z, x, z1)
+		var b0 := Vector3(p0.x, bottom_y, p0.z)
+		var b1 := Vector3(p1.x, bottom_y, p1.z)
+		_add_tri_raw(vertices, normals, colors, indices, collision, p0, p1, b1, Color(0.35, 0.28, 0.20))
+		_add_tri_raw(vertices, normals, colors, indices, collision, p0, b1, b0, Color(0.35, 0.28, 0.20))
+	# Borde este (x=CHUNK_SIZE)
+	for i in range(CHUNK_RES):
+		var z0 := float(i) * step
+		var z1 := z0 + step
+		var x := float(CHUNK_SIZE)
+		var p0 := _point(gen, origin_x, origin_z, x, z0)
+		var p1 := _point(gen, origin_x, origin_z, x, z1)
+		var b0 := Vector3(p0.x, bottom_y, p0.z)
+		var b1 := Vector3(p1.x, bottom_y, p1.z)
+		_add_tri_raw(vertices, normals, colors, indices, collision, p1, p0, b0, Color(0.35, 0.28, 0.20))
+		_add_tri_raw(vertices, normals, colors, indices, collision, p1, b0, b1, Color(0.35, 0.28, 0.20))
+
+func _add_tri_raw(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, collision: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+	var normal := (b - a).cross(c - a)
+	if normal.length() < 0.001:
+		normal = Vector3.UP
+	else:
+		normal = normal.normalized()
+	var start_index := vertices.size()
+	vertices.append(a)
+	vertices.append(b)
+	vertices.append(c)
+	normals.append(normal)
+	normals.append(normal)
+	normals.append(normal)
+	colors.append(color)
+	colors.append(color)
+	colors.append(color)
+	indices.append(start_index)
+	indices.append(start_index + 1)
+	indices.append(start_index + 2)
+	collision.append(a)
+	collision.append(b)
+	collision.append(c)
 
 func _add_water_plane(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, origin_x: int, origin_z: int, _gen: WorldGenerator) -> void:
 	# Plano de agua simple al nivel del mar para todo el chunk (low poly).
