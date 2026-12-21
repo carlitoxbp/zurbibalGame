@@ -247,57 +247,44 @@ func _is_area_flat(center: Vector3, radius: int, gen: WorldGenerator, max_delta:
 
 func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator) -> Dictionary:
 	var placed: Array[Dictionary] = []
+	var chunk_size := 16
+	var cm := _get_chunk_manager()
+	if cm != null and "CHUNK_SIZE" in cm:
+		chunk_size = int(cm.CHUNK_SIZE)
+	# Usar 4 chunks (2x2) alrededor del centro: 1 estructura por chunk.
+	var base_chunk := Vector2i(floori(center.x / float(chunk_size)), floori(center.z / float(chunk_size)))
+	var chunk_offsets := [Vector2i(0,0), Vector2i(1,0), Vector2i(0,1), Vector2i(1,1)]
 
-	# 1-2 estructuras simples, cada una puede quedar en distinto chunk.
-	var house_count := _rng.randi_range(1, 2)
-	var to_place: Array[String] = []
-	for _i in range(house_count):
-		to_place.append(PART_CASA_PEQUENA)
+	for co in chunk_offsets:
+		var chunk: Vector2i = base_chunk + co
+		var origin_x: int = chunk.x * chunk_size
+		var origin_z: int = chunk.y * chunk_size
+		# Posicion aleatoria dentro del chunk (evitar centro exacto y bordes).
+		var rx := _rng.randi_range(2, chunk_size - 3)
+		var rz := _rng.randi_range(2, chunk_size - 3)
+		# Evitar el centro exacto del chunk.
+		if rx == chunk_size / 2:
+			rx += 2
+		if rz == chunk_size / 2:
+			rz -= 2
+		var pos := Vector3(float(origin_x + rx), 0.0, float(origin_z + rz))
+		var found_pos := _find_nearby_ground(pos, gen, 6)
+		if found_pos == Vector3.INF:
+			continue
+		pos = found_pos
 
-	# Posiciones separadas (pueden cruzar chunks). Sin exigir zona plana.
-	var offsets: Array[Vector3] = [
-		Vector3(0, 0, 0),
-		Vector3(18, 0, 6),
-		Vector3(-16, 0, -10),
-		Vector3(8, 0, -20),
-		Vector3(-20, 0, 14),
-		Vector3(24, 0, -6),
-	]
-	# Mezcla ligera determinista de offsets.
-	for i in range(offsets.size()):
-		var j := _rng.randi_range(0, offsets.size() - 1)
-		var tmp: Vector3 = offsets[i]
-		offsets[i] = offsets[j]
-		offsets[j] = tmp
+		var path := PART_CASA_PEQUENA
+		var rot := float(_rng.randi_range(0, 3) * 90)
+		var part_data := _place_part_layout(path, pos, rot, gen)
+		if part_data.is_empty():
+			continue
+		var aabb: AABB = part_data.get("aabb", AABB())
+		if not _is_part_placement_valid_basic(aabb, placed, gen):
+			continue
+		part_data["aabb"] = aabb
+		placed.append(part_data)
 
-	var oi := 0
-	for path in to_place:
-		var placed_ok := false
-		var tries := 0
-		while not placed_ok and tries < offsets.size():
-			var off: Vector3 = offsets[(oi + tries) % offsets.size()]
-			tries += 1
-			var pos := center + off
-			# Buscar punto cercano no-agua en el mismo chunk/localidad.
-			var found_pos := _find_nearby_ground(pos, gen, 10)
-			if found_pos == Vector3.INF:
-				continue
-			pos = found_pos
-			var rot := float(_rng.randi_range(0, 3) * 90)
-			var part_data := _place_part_layout(path, pos, rot, gen)
-			if part_data.is_empty():
-				continue
-			var aabb: AABB = part_data.get("aabb", AABB())
-			if not _is_part_placement_valid_basic(aabb, placed, gen):
-				continue
-			part_data["aabb"] = aabb
-			placed.append(part_data)
-			placed_ok = true
-			oi = (oi + tries) % maxi(1, offsets.size())
-		if placed.size() >= max_buildings:
-			break
-
-	if placed.size() < 1:
+	if placed.size() < 2:
 		return {}
 
 	return {
@@ -765,7 +752,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 8
+const VILLAGE_LAYOUT_VERSION := 9
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
@@ -787,7 +774,7 @@ func load_from_save_data(villages_data: Array) -> void:
 		if int((v as Dictionary).get("layout_version", 0)) < VILLAGE_LAYOUT_VERSION:
 			continue
 		var parts_arr: Array = (v as Dictionary).get("parts", [])
-		if parts_arr.size() < 1:
+		if parts_arr.size() < 2:
 			continue
 		var cell_d: Dictionary = v.get("cell", {})
 		var key := _cell_key(Vector2i(int(cell_d.get("x", 0)), int(cell_d.get("y", 0))))
