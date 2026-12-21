@@ -185,7 +185,7 @@ func _try_generate_village_for_cell(cell: Vector2i) -> void:
 		return
 
 	var village := _build_village_layout(cell, center, gen)
-	if village.is_empty() or (village.get("parts", []) as Array).size() < 2:
+	if village.is_empty() or (village.get("parts", []) as Array).size() < 1:
 		# Reintentar mas tarde (evita bucle infinito/spam).
 		var fails := int(_failed_counts.get(key, 0)) + 1
 		_failed_counts[key] = fails
@@ -248,8 +248,8 @@ func _is_area_flat(center: Vector3, radius: int, gen: WorldGenerator, max_delta:
 func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator) -> Dictionary:
 	var placed: Array[Dictionary] = []
 
-	# 2-3 estructuras simples, cada una puede quedar en distinto chunk.
-	var house_count := _rng.randi_range(2, 3)
+	# 1-2 estructuras simples, cada una puede quedar en distinto chunk.
+	var house_count := _rng.randi_range(1, 2)
 	var to_place: Array[String] = []
 	for _i in range(house_count):
 		to_place.append(PART_CASA_PEQUENA)
@@ -297,7 +297,7 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 		if placed.size() >= max_buildings:
 			break
 
-	if placed.size() < 2:
+	if placed.size() < 1:
 		return {}
 
 	return {
@@ -765,7 +765,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 7
+const VILLAGE_LAYOUT_VERSION := 8
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
@@ -787,7 +787,7 @@ func load_from_save_data(villages_data: Array) -> void:
 		if int((v as Dictionary).get("layout_version", 0)) < VILLAGE_LAYOUT_VERSION:
 			continue
 		var parts_arr: Array = (v as Dictionary).get("parts", [])
-		if parts_arr.size() < 2:
+		if parts_arr.size() < 1:
 			continue
 		var cell_d: Dictionary = v.get("cell", {})
 		var key := _cell_key(Vector2i(int(cell_d.get("x", 0)), int(cell_d.get("y", 0))))
