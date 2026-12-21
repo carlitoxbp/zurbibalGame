@@ -19,6 +19,9 @@ var animal_spawn_interval: float = 10.0
 var window_size_index: int = 1 # 0=854x480,1=960x540,2=1280x720,3=1600x900
 var fullscreen_enabled: bool = false
 
+# Mundo
+var chunk_render_radius: int = 16
+
 func _ready() -> void:
 	load_settings()
 	apply_video_settings()
@@ -37,6 +40,7 @@ func load_settings() -> void:
 	animal_spawn_interval = float(cfg.get_value("mobs", "animal_spawn_interval", animal_spawn_interval))
 	window_size_index = int(cfg.get_value("video", "window_size_index", window_size_index))
 	fullscreen_enabled = bool(cfg.get_value("video", "fullscreen_enabled", fullscreen_enabled))
+	chunk_render_radius = clampi(int(cfg.get_value("world", "chunk_render_radius", chunk_render_radius)), 4, 16)
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -49,6 +53,7 @@ func save_settings() -> void:
 	cfg.set_value("mobs", "animal_spawn_interval", animal_spawn_interval)
 	cfg.set_value("video", "window_size_index", window_size_index)
 	cfg.set_value("video", "fullscreen_enabled", fullscreen_enabled)
+	cfg.set_value("world", "chunk_render_radius", chunk_render_radius)
 	cfg.save(SETTINGS_PATH)
 
 func apply_tree_preset(level: int) -> void:
@@ -149,3 +154,16 @@ func set_fullscreen_enabled(enabled: bool) -> void:
 	fullscreen_enabled = enabled
 	save_settings()
 	apply_video_settings()
+
+func set_chunk_render_radius(value: int) -> void:
+	chunk_render_radius = clampi(value, 4, 16)
+	save_settings()
+	apply_chunk_render_radius()
+
+func apply_chunk_render_radius() -> void:
+	var cm := get_tree().get_first_node_in_group("chunk_manager") if get_tree() != null else null
+	if cm != null and "render_radius" in cm:
+		cm.render_radius = chunk_render_radius
+		# Forzar actualizacion si el manager tiene metodo.
+		if cm.has_method("_update_chunks"):
+			cm._update_chunks(true)

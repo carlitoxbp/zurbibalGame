@@ -44,6 +44,11 @@ func _ready() -> void:
 	# Registramos el gestor en un grupo para que otros nodos lo encuentren.
 	add_to_group("chunk_manager")
 
+	# Aplicar radio de chunks desde ajustes.
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs != null and "chunk_render_radius" in gs:
+		render_radius = clampi(int(gs.chunk_render_radius), 4, 16)
+
 	# Creamos el generador con la semilla configurada.
 	generator = WorldGenerator.new(world_seed)
 

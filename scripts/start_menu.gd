@@ -20,6 +20,7 @@ var _tree_option: OptionButton = null
 var _mob_option: OptionButton = null
 var _res_option: OptionButton = null
 var _fullscreen_check: CheckBox = null
+var _chunk_option: OptionButton = null
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -202,6 +203,21 @@ func _build_settings_ui() -> void:
 	vbox.add_child(_fullscreen_check)
 	vbox.move_child(_fullscreen_check, max(0, vbox.get_child_count() - 2))
 
+	# Distancia de chunks
+	var chunk_label := Label.new()
+	chunk_label.text = "Distancia de chunks (render)"
+	vbox.add_child(chunk_label)
+	vbox.move_child(chunk_label, max(0, vbox.get_child_count() - 2))
+
+	_chunk_option = OptionButton.new()
+	_chunk_option.add_item("6 (bajo)", 6)
+	_chunk_option.add_item("8 (medio)", 8)
+	_chunk_option.add_item("12 (alto)", 12)
+	_chunk_option.add_item("16 (muy alto)", 16)
+	_chunk_option.item_selected.connect(_on_chunk_option_selected)
+	vbox.add_child(_chunk_option)
+	vbox.move_child(_chunk_option, max(0, vbox.get_child_count() - 2))
+
 	_refresh_settings_ui()
 
 func _refresh_settings_ui() -> void:
@@ -216,6 +232,14 @@ func _refresh_settings_ui() -> void:
 		_res_option.select(clampi(int(gs.window_size_index), 0, max(0, _res_option.item_count - 1)))
 	if _fullscreen_check != null:
 		_fullscreen_check.button_pressed = bool(gs.fullscreen_enabled)
+	if _chunk_option != null:
+		var target := int(gs.chunk_render_radius)
+		var sel := 3
+		for i in range(_chunk_option.item_count):
+			if int(_chunk_option.get_item_id(i)) == target:
+				sel = i
+				break
+		_chunk_option.select(sel)
 
 func _on_tree_option_selected(index: int) -> void:
 	var gs := get_node_or_null("/root/GameSettings")
@@ -244,6 +268,14 @@ func _on_fullscreen_toggled(enabled: bool) -> void:
 		return
 	gs.set_fullscreen_enabled(enabled)
 	_set_status("Modo de pantalla guardado.")
+
+func _on_chunk_option_selected(index: int) -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null or _chunk_option == null:
+		return
+	var value := int(_chunk_option.get_item_id(index))
+	gs.set_chunk_render_radius(value)
+	_set_status("Distancia de chunks guardada: %d" % value)
 
 func _on_settings_pressed() -> void:
 	_show_only_panel(settings_panel)
