@@ -576,8 +576,10 @@ func _physics_process(delta: float) -> void:
 
 	# Dirección de movimiento según entrada WASD.
 	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	var any_move_pressed := Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right") or Input.is_action_pressed("move_forward") or Input.is_action_pressed("move_backward")
 	var direction: Vector3 = Vector3.ZERO
-	if input_dir.length() > 0.1:
+	# Zona muerta mayor para evitar drift (mando/teclado fantasma) al montar.
+	if any_move_pressed and input_dir.length() > 0.35:
 		direction = (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 
 	# Si está montado en caballo, moverse más rápido.

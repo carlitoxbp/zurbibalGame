@@ -449,12 +449,13 @@ func _process_tamed(delta: float) -> void:
 	if _mounted:
 		# La velocidad horizontal la define el jugador.
 		var mount_speed := 8.0
-		if _mount_input_dir.length() > 0.1:
+		if _mount_input_dir.length() > 0.35:
 			var dir := _mount_input_dir.normalized()
 			velocity.x = dir.x * mount_speed
 			velocity.z = dir.z * mount_speed
 			_face_direction(dir)
 		else:
+			_mount_input_dir = Vector3.ZERO
 			velocity.x = move_toward(velocity.x, 0.0, mount_speed)
 			velocity.z = move_toward(velocity.z, 0.0, mount_speed)
 		return
