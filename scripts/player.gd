@@ -563,6 +563,11 @@ func _physics_process(delta: float) -> void:
 				nearby_boat.try_mount(self)
 				_show_message("Te subiste al bote. (E para bajar)")
 			return
+		# Bajar de caballo.
+		if mounted_animal != null and is_instance_valid(mounted_animal):
+			_dismount()
+			return
+
 		# Crafteo general desactivado: ahora se hace con NPCs (clic derecho).
 
 	# Dirección de movimiento según entrada WASD.
@@ -810,6 +815,11 @@ func _consume_tool_durability(item_id: String) -> void:
 
 # Usa item / coloca / interactúa (clic derecho).
 func _try_use_or_place() -> void:
+	# Si ya está montado en caballo, bajar.
+	if mounted_animal != null and is_instance_valid(mounted_animal):
+		_dismount()
+		return
+
 	# Primero intentamos interactuar con una fogata cercana.
 	var campfire := _find_nearby_campfire()
 	if campfire != null and campfire.has_method("interact"):
