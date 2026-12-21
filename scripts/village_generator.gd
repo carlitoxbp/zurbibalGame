@@ -185,7 +185,7 @@ func _try_generate_village_for_cell(cell: Vector2i) -> void:
 		return
 
 	var village := _build_village_layout(cell, center, gen)
-	if village.is_empty() or (village.get("parts", []) as Array).size() < 4:
+	if village.is_empty() or (village.get("parts", []) as Array).size() < 3:
 		# Reintentar mas tarde (evita bucle infinito/spam).
 		var fails := int(_failed_counts.get(key, 0)) + 1
 		_failed_counts[key] = fails
@@ -279,10 +279,10 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 	placed.append(pozo)
 	_append_connectors(open_connectors, pozo)
 
-	# Lista de piezas objetivo (3-5 casas).
-	var house_count := _rng.randi_range(3, 5)
-	var to_place: Array[String] = [PART_CAMINO_RECTO, PART_CAMINO_RECTO, PART_GRANJA, PART_HERRERIA, PART_CARPINTERIA, PART_CAMINO_ESQUINA]
-	for _i in range(house_count):
+	# Lista de piezas objetivo (2-3 casas, simple para rendimiento).
+	var house_count := _rng.randi_range(2, 3)
+	var to_place: Array[String] = [PART_CAMINO_RECTO, PART_CASA_PEQUENA]
+	for _i in range(house_count - 1):
 		to_place.append(PART_CASA_PEQUENA)
 	# Mezcla determinista ligera.
 	for i in range(to_place.size()):
@@ -332,8 +332,8 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 	if placed.size() < 10:
 		_add_fallback_buildings(placed, center, gen)
 
-	# Asegurar mínimo 3 casas y máximo 5 casas por aldea.
-	_ensure_house_count(placed, center, gen, 3, 5)
+	# Asegurar mínimo 2 casas y máximo 3 por aldea.
+	_ensure_house_count(placed, center, gen, 2, 3)
 	# Si aún faltan piezas, forzar colocación en grilla cercana (solo evita agua/solapamiento).
 	_force_fill_village(placed, center, gen)
 
@@ -358,9 +358,9 @@ func _part_priority(path: String) -> int:
 	return 3
 
 func _force_fill_village(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
-	# Garantiza varias estructuras aunque el ajuste por conectores falle.
+	# Garantiza 2-3 estructuras aunque el ajuste por conectores falle.
 	var needed: Array[String] = []
-	for path in [PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_HERRERIA, PART_CARPINTERIA]:
+	for path in [PART_CASA_PEQUENA, PART_CASA_PEQUENA]:
 		if _can_use_part(path, placed):
 			needed.append(path)
 	if needed.is_empty():
@@ -425,7 +425,7 @@ func _ensure_house_count(placed: Array[Dictionary], center: Vector3, gen: WorldG
 	# Si sobran casas (por guardados/cambios previos), no hacemos nada destructivo.
 
 func _add_fallback_buildings(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
-	var needed := [PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_HERRERIA, PART_CARPINTERIA, PART_GRANJA]
+	var needed := [PART_CASA_PEQUENA, PART_CASA_PEQUENA]
 	# Quitar los que ya existen/no caben.
 	var filtered: Array[String] = []
 	for path in needed:
@@ -517,10 +517,10 @@ func _can_use_part(path: String, placed: Array[Dictionary]) -> bool:
 			return c < 1
 		PART_CASA_GRANDE:
 			var total_houses := int(counts.get(PART_CASA_GRANDE, 0)) + int(counts.get(PART_CASA_PEQUENA, 0))
-			return total_houses < 5
+			return total_houses < 3
 		PART_CASA_PEQUENA:
 			var total_houses := int(counts.get(PART_CASA_GRANDE, 0)) + int(counts.get(PART_CASA_PEQUENA, 0))
-			return total_houses < 5
+			return total_houses < 3
 		PART_CAMINO_RECTO:
 			return c < 6
 		PART_CAMINO_ESQUINA:
@@ -892,7 +892,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 5
+const VILLAGE_LAYOUT_VERSION := 6
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
@@ -914,7 +914,7 @@ func load_from_save_data(villages_data: Array) -> void:
 		if int((v as Dictionary).get("layout_version", 0)) < VILLAGE_LAYOUT_VERSION:
 			continue
 		var parts_arr: Array = (v as Dictionary).get("parts", [])
-		if parts_arr.size() < 4:
+		if parts_arr.size() < 3:
 			continue
 		var cell_d: Dictionary = v.get("cell", {})
 		var key := _cell_key(Vector2i(int(cell_d.get("x", 0)), int(cell_d.get("y", 0))))
