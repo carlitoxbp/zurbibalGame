@@ -53,7 +53,9 @@ var _mounted: bool = false
 # Temperamento / comportamiento especial.
 var is_aggressive: bool = false # Lobo: aleatorio (agresivo o dócil)
 var _did_attack_player: bool = false # Lobo agresivo: ataca una vez y huye
-var _kick_cooldown: float = 0.0 # Caballo: enfriamiento de patada
+var _kick_cooldown: float = 0.0
+var _assist_target: Node3D = null
+var _assist_timer: float = 0.0 # Caballo: enfriamiento de patada
 
 # Ahogamiento en agua (mobs terrestres).
 var _water_time: float = 0.0
@@ -446,9 +448,22 @@ func _process_tamed(delta: float) -> void:
 		# La velocidad horizontal la define el jugador; solo aplicamos gravedad.
 		return
 
-	# Lobo: atacar enemigos cercanos.
+	# Lobo: atacar enemigos cercanos o al que atacó el jugador.
 	if animal_type == "lobo":
-		var enemy := _find_nearby_enemy(10.0)
+		if _assist_timer > 0.0:
+			_assist_timer -= delta
+			if _assist_timer <= 0.0:
+				_assist_target = null
+		var enemy: Node3D = null
+		# Prioridad: objetivo que el jugador atacó.
+		if _assist_target != null and is_instance_valid(_assist_target):
+			if global_position.distance_to(_assist_target.global_position) <= 20.0:
+				enemy = _assist_target
+			else:
+				_assist_target = null
+		# Si no hay objetivo asistido, buscar enemigo cercano.
+		if enemy == null:
+			enemy = _find_nearby_enemy(10.0)
 		if enemy != null:
 			_chase_and_attack_enemy(enemy, delta)
 			return
@@ -489,6 +504,15 @@ func _chase_and_attack_enemy(enemy: Node3D, _delta: float) -> void:
 		_try_attack_enemy(enemy)
 
 # Ataque del lobo a enemigo.
+func command_attack_target(target: Node3D) -> void:
+	# Lobo domesticado: ayudar al jugador atacando al objetivo.
+	if not is_tamed or animal_type != "lobo":
+		return
+	if target == null or not is_instance_valid(target):
+		return
+	_assist_target = target
+	_assist_timer = 8.0
+
 func _try_attack_enemy(enemy: Node) -> void:
 	if _attack_timer > 0.0:
 		return

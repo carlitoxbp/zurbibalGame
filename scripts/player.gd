@@ -716,6 +716,9 @@ func _try_attack() -> void:
 			used_tool = ItemDatabase.is_tool_item(selected_tool)
 		collider.take_damage(damage, self)
 		_show_message("Golpeaste al objetivo")
+		# Mascotas lobo ayudan a atacar al mismo mob.
+		if is_enemy and collider is Node3D:
+			_command_tamed_wolves_attack(collider as Node3D)
 	else:
 		# Objetos del mundo: requieren herramienta.
 		var is_wood := collider is Node and ((collider as Node).is_in_group("tree_node"))
@@ -759,6 +762,14 @@ func _try_attack() -> void:
 	# Gastar durabilidad de herramienta usada.
 	if used_tool:
 		_consume_tool_durability(selected_tool)
+
+# Ordena a lobos domesticados ayudar a atacar un objetivo.
+func _command_tamed_wolves_attack(target: Node3D) -> void:
+	for pet in get_tree().get_nodes_in_group("pet"):
+		if pet == null or not is_instance_valid(pet):
+			continue
+		if pet.has_method("command_attack_target"):
+			pet.command_attack_target(target)
 
 # Consume durabilidad de una herramienta.
 func _consume_tool_durability(item_id: String) -> void:
