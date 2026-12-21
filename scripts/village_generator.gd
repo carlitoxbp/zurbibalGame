@@ -24,6 +24,8 @@ var _rng := RandomNumberGenerator.new()
 var _generated_cells: Dictionary = {} # "cx:cz" -> true
 var _villages: Array[Dictionary] = [] # {cell, center, parts:[{path,pos,rot_y}]}
 var _pending_cells: Array[Vector2i] = []
+var _failed_cells: Dictionary = {} # cell_key -> next retry msec
+var _failed_counts: Dictionary = {} # cell_key -> retries
 var _debug_root: Node3D = null
 
 var _ready_to_scan: bool = false
@@ -140,6 +142,9 @@ func _try_generate_village_for_cell(cell: Vector2i) -> void:
 	var key := _cell_key(cell)
 	if _generated_cells.has(key):
 		return
+	var now_ms := Time.get_ticks_msec()
+	if _failed_cells.has(key) and int(_failed_cells[key]) > now_ms:
+		return
 
 	# En multijugador: solo el host decide/genera; clientes reciben por RPC.
 	var net := get_node_or_null("/root/NetworkManager")
@@ -181,9 +186,19 @@ func _try_generate_village_for_cell(cell: Vector2i) -> void:
 
 	var village := _build_village_layout(cell, center, gen)
 	if village.is_empty() or (village.get("parts", []) as Array).size() < 4:
-		# No marcar como generada: reintentar luego (puede faltar terreno/chunks).
-		print("[VillageGenerator] Aldea incompleta en celda %s (reintento futuro)" % str(cell))
+		# Reintentar mas tarde (evita bucle infinito/spam).
+		var fails := int(_failed_counts.get(key, 0)) + 1
+		_failed_counts[key] = fails
+		if fails >= 3:
+			_generated_cells[key] = true # rendirse para no colgar el juego
+			_failed_cells.erase(key)
+			print("[VillageGenerator] Aldea omitida en celda %s (terreno no apto)" % str(cell))
+			return
+		_failed_cells[key] = Time.get_ticks_msec() + 5000
+		print("[VillageGenerator] Aldea incompleta en celda %s (reintento en 5s)" % str(cell))
 		return
+	_failed_cells.erase(key)
+	_failed_counts.erase(key)
 	# Marcar antes de instanciar para evitar duplicados.
 	_generated_cells[key] = true
 	_villages.append(village)
@@ -455,14 +470,12 @@ func _is_part_placement_valid_basic(aabb: AABB, placed: Array[Dictionary], gen: 
 		var a := aabb.grow(-0.2)
 		if a.intersects(other.grow(-0.2)):
 			return false
-	# Solo rechazar agua; la plataforma de soporte compensa pendientes.
-	for zi in range(3):
-		for xi in range(3):
-			var wx := aabb.position.x + (float(xi) / 2.0) * aabb.size.x
-			var wz := aabb.position.z + (float(zi) / 2.0) * aabb.size.z
-			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
-			if h <= WorldGenerator.SEA_LEVEL + 1:
-				return false
+	# Solo rechazar agua (centro).
+	var cx := aabb.position.x + aabb.size.x * 0.5
+	var cz := aabb.position.z + aabb.size.z * 0.5
+	var ch := float(gen.get_height(int(floor(cx)), int(floor(cz))))
+	if ch <= WorldGenerator.SEA_LEVEL + 1:
+		return false
 	return true
 
 func _part_priority_for_need(path: String, placed: Array[Dictionary]) -> int:
@@ -675,14 +688,12 @@ func _is_part_placement_valid(node: Node3D, aabb: AABB, placed: Array[Dictionary
 		if a.intersects(other.grow(-0.35)):
 			return false
 
-	# Terreno/agua. La pendiente se compensa con plataforma de soporte.
-	for zi in range(5):
-		for xi in range(5):
-			var wx := aabb.position.x + (float(xi) / 4.0) * aabb.size.x
-			var wz := aabb.position.z + (float(zi) / 4.0) * aabb.size.z
-			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
-			if h <= WorldGenerator.SEA_LEVEL + 1:
-				return false
+	# Agua: rechazar solo si el centro está en agua/nivel mar.
+	var cx := aabb.position.x + aabb.size.x * 0.5
+	var cz := aabb.position.z + aabb.size.z * 0.5
+	var ch := float(gen.get_height(int(floor(cx)), int(floor(cz))))
+	if ch <= WorldGenerator.SEA_LEVEL + 1:
+		return false
 	return true
 
 func _get_ground_y_for_part(node: Node3D, gen: WorldGenerator) -> float:
