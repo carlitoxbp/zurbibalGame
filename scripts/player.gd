@@ -1669,9 +1669,9 @@ func _toggle_chunk_debug() -> void:
 	var cm := get_tree().get_first_node_in_group("chunk_manager")
 	if cm != null and cm.has_method("toggle_chunk_debug"):
 		cm.toggle_chunk_debug()
-		_show_message("Debug chunks (F4)")
-	else:
-		_show_message("ChunkManager no encontrado")
+	# Tambien mostrar/ocultar mallas de colision.
+	_toggle_collision_debug()
+	_show_message("Debug chunks+colisiones (F4)")
 
 func _toggle_collision_debug() -> void:
 	_collision_debug_enabled = not _collision_debug_enabled

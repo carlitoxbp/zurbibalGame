@@ -278,9 +278,10 @@ func _rebuild_chunk_debug() -> void:
 	add_child(_chunk_debug_root)
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 1.0, 0.0, 1.0)
+	mat.albedo_color = Color(0.2, 1.0, 1.0, 1.0)
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.no_depth_test = false
+	mat.no_depth_test = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var sx := WorldGenerator.CHUNK_SIZE_X
 	var sz := WorldGenerator.CHUNK_SIZE_Z
