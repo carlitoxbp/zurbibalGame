@@ -5,9 +5,9 @@ extends Node3D
 # - Genera aldeas en pradera/bosque, lejos del spawn y separadas entre sí.
 
 @export var village_cell_chunks: int = 8 # 1 intento de aldea por celda de NxN chunks
-@export var village_chance: float = 0.75 # Probabilidad por celda elegible
+@export var village_chance: float = 0.20 # Probabilidad por celda elegible (escasa)
 @export var min_distance_from_spawn: float = 80.0
-@export var min_distance_between_villages: float = 120.0
+@export var min_distance_between_villages: float = 220.0
 @export var max_buildings: int = 10
 @export var debug_draw: bool = false
 
