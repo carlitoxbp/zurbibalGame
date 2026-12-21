@@ -100,6 +100,7 @@ var _camera_third_person_pos := Vector3(0.0, 2.2, 3.8)
 
 # Linterna.
 var _flashlight: SpotLight3D = null
+var _flashlight_fill: OmniLight3D = null
 var _flashlight_model: Node3D = null
 var _flashlight_enabled: bool = false
 var _flashlight_manual_off: bool = false
@@ -1867,13 +1868,26 @@ func _setup_flashlight() -> void:
 	_flashlight = SpotLight3D.new()
 	_flashlight.name = "Flashlight"
 	_flashlight.light_color = Color(1.0, 0.95, 0.8)
-	_flashlight.light_energy = 4.0
-	_flashlight.spot_range = 45.0
-	_flashlight.spot_angle = 55.0
+	_flashlight.light_energy = 8.0
+	_flashlight.spot_range = 55.0
+	_flashlight.spot_angle = 60.0
+	_flashlight.spot_angle_attenuation = 1.2
 	_flashlight.shadow_enabled = false
 	_flashlight.visible = false
 	camera.add_child(_flashlight)
 	_flashlight.position = Vector3(0.25, -0.35, -0.7)
+
+	# Luz de relleno para que se vea el radio alrededor del jugador (no solo mobs).
+	_flashlight_fill = OmniLight3D.new()
+	_flashlight_fill.name = "FlashlightFill"
+	_flashlight_fill.light_color = Color(1.0, 0.93, 0.78)
+	_flashlight_fill.light_energy = 2.2
+	_flashlight_fill.omni_range = 14.0
+	_flashlight_fill.omni_attenuation = 1.4
+	_flashlight_fill.shadow_enabled = false
+	_flashlight_fill.visible = false
+	add_child(_flashlight_fill)
+	_flashlight_fill.position = Vector3(0, 1.5, 0)
 
 	# Modelo de linterna (si existe).
 	if ResourceLoader.exists(FLASHLIGHT_MODEL_PATH):
@@ -1920,5 +1934,7 @@ func _set_flashlight(enabled: bool) -> void:
 	_flashlight_enabled = enabled
 	if _flashlight != null:
 		_flashlight.visible = enabled
+	if _flashlight_fill != null:
+		_flashlight_fill.visible = enabled
 	if _flashlight_model != null:
 		_flashlight_model.visible = enabled and not _third_person

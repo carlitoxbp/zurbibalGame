@@ -228,11 +228,6 @@ func _is_valid_village_center(center: Vector3, gen: WorldGenerator) -> bool:
 		if c.distance_to(center) < min_distance_between_villages:
 			return false
 
-	# Bioma permitido.
-	var biome := gen.get_biome(int(center.x), int(center.z))
-	if biome != WorldGenerator.Biome.PRADERA and biome != WorldGenerator.Biome.BOSQUE:
-		return false
-
 	# No agua / no oceano (solo centro; no se exige zona plana).
 	var h := gen.get_height(int(center.x), int(center.z))
 	if h <= WorldGenerator.SEA_LEVEL + 1:
@@ -322,9 +317,7 @@ func _find_nearby_ground(pos: Vector3, gen: WorldGenerator, radius: int) -> Vect
 			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
 			if h <= WorldGenerator.SEA_LEVEL + 1:
 				continue
-			var biome := gen.get_biome(int(floor(wx)), int(floor(wz)))
-			if biome != WorldGenerator.Biome.PRADERA and biome != WorldGenerator.Biome.BOSQUE:
-				continue
+			# Permitir cualquier bioma mientras no sea agua.
 			var d := float(x * x + z * z)
 			if d < best_dist:
 				best_dist = d
