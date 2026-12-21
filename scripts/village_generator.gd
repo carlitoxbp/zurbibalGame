@@ -26,6 +26,7 @@ var _villages: Array[Dictionary] = [] # {cell, center, parts:[{path,pos,rot_y}]}
 var _pending_cells: Array[Vector2i] = []
 var _failed_cells: Dictionary = {} # cell_key -> next retry msec
 var _failed_counts: Dictionary = {} # cell_key -> retries
+var _pending_npc_spawns: Array[Dictionary] = [] # {pos, role, name, model_path, look_at}
 var _debug_root: Node3D = null
 
 var _ready_to_scan: bool = false
@@ -53,6 +54,7 @@ func _process(_delta: float) -> void:
 	if _pending_cells.is_empty():
 		_scan_loaded_chunks()
 	_process_pending_cells(2)
+	_process_pending_npc_spawns()
 
 func _try_initial_scan() -> void:
 	_scan_loaded_chunks()
@@ -694,6 +696,7 @@ func _spawn_campfire_group_for_part(part: Node3D) -> void:
 		campfire.global_position = Vector3(cgp.x, float(gen.get_height(int(floor(cgp.x)), int(floor(cgp.z)))), cgp.z)
 
 	# 3 NPCs ambient repartidos por el area/chunk alrededor de la estructura.
+	# Se generan cuando el jugador esté cerca (evita caer al vacio antes de que cargue el terreno).
 	var npc_models := [
 		"res://assets/NPC/King/King.fbx",
 		"res://assets/NPC/Witch/Witch.fbx",
@@ -706,49 +709,88 @@ func _spawn_campfire_group_for_part(part: Node3D) -> void:
 		Vector3(-2.0, 0.0, -5.0)
 	]
 	for i in range(3):
-		var npc := CharacterBody3D.new()
-		npc.set_script(load("res://scripts/npc.gd"))
-		npc.name = "AmbientNPC_%d" % i
-		npc.set("npc_name", npc_names[i % npc_names.size()])
-		npc.set("npc_role", "aldeano")
-		npc.set("model_path", npc_models[i % npc_models.size()])
-		part.add_child(npc)
-		npc.position = offsets[i]
+		var local_pos: Vector3 = offsets[i]
+		var world_pos := part.to_global(local_pos)
 		if gen != null:
-			var gp := npc.global_position
-			npc.global_position = Vector3(gp.x, float(gen.get_height(int(floor(gp.x)), int(floor(gp.z)))), gp.z)
-		var look_target := campfire.global_position
-		look_target.y = npc.global_position.y
-		if npc.global_position.distance_to(look_target) > 0.01:
-			npc.look_at(look_target, Vector3.UP)
-			npc.rotation.x = 0
-			npc.rotation.z = 0
+			world_pos.y = float(gen.get_height(int(floor(world_pos.x)), int(floor(world_pos.z))))
+		_pending_npc_spawns.append({
+			"pos": world_pos,
+			"role": "aldeano",
+			"name": npc_names[i % npc_names.size()],
+			"model_path": npc_models[i % npc_models.size()],
+			"look_at": campfire.global_position
+		})
+
+
+func _process_pending_npc_spawns() -> void:
+	if _pending_npc_spawns.is_empty():
+		return
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	var chunk_size := 16
+	var cm := _get_chunk_manager()
+	if cm != null and "CHUNK_SIZE" in cm:
+		chunk_size = int(cm.CHUNK_SIZE)
+	var max_dist := float(chunk_size * 4)
+
+	var remaining: Array[Dictionary] = []
+	for item in _pending_npc_spawns:
+		var pos: Vector3 = item.get("pos", Vector3.ZERO)
+		var near := false
+		for p in players:
+			if p is Node3D and (p as Node3D).global_position.distance_to(pos) <= max_dist:
+				near = true
+				break
+		if not near:
+			remaining.append(item)
+			continue
+
+		var role := String(item.get("role", "aldeano"))
+		var npc_name := String(item.get("name", "Aldeano"))
+		var model_path := String(item.get("model_path", ""))
+		var look_at_pos: Vector3 = item.get("look_at", Vector3.INF)
+
+		# Evitar duplicados por rol/posicion.
+		if _npc_already_exists(role, pos):
+			continue
+
+		_spawn_npc_direct(npc_name, role, model_path, pos, look_at_pos)
+	_pending_npc_spawns = remaining
+
+func _npc_already_exists(role: String, pos: Vector3) -> bool:
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n == null or not (n is Node3D):
+			continue
+		var n3 := n as Node3D
+		if role != "aldeano" and n.has_method("get_role") and String(n.get_role()) == role:
+			return true
+		if n3.global_position.distance_to(pos) < 1.5:
+			return true
+	return false
 func _spawn_role_npc_for_part(part: Node3D) -> void:
 	var role := String(part.get("role")) if "role" in part else "ninguno"
 	if role == "" or role == "ninguno":
 		return
-	# Evitar duplicados si ya existe NPC de ese rol.
-	for n in get_tree().get_nodes_in_group("npc"):
-		if n != null and n.has_method("get_role") and String(n.get_role()) == role:
-			# Si ya existe uno cerca (aldea previa/spawn), no duplicar globalmente.
-			return
-
 	var spawn_points := []
 	if part.has_method("get_spawn_points"):
 		spawn_points = part.get_spawn_points()
 	var pos := part.global_position + Vector3(0, 0.2, 0)
 	if not spawn_points.is_empty() and spawn_points[0] is Node3D:
 		pos = (spawn_points[0] as Node3D).global_position
+	var gen := _get_generator()
+	if gen != null:
+		pos.y = float(gen.get_height(int(floor(pos.x)), int(floor(pos.z))))
+	# Generar NPC cuando el jugador este cerca (evita caida al vacio).
+	_pending_npc_spawns.append({
+		"pos": pos,
+		"role": role,
+		"name": _role_display_name(role),
+		"model_path": _role_model_path(role),
+		"look_at": Vector3.INF
+	})
 
-	var spawner := get_tree().get_first_node_in_group("npc_spawner")
-	if spawner != null and spawner.has_method("spawn_npc_at"):
-		spawner.spawn_npc_at(_role_display_name(role), role, _role_model_path(role), pos)
-		return
-
-	# Fallback directo.
-	_spawn_npc_direct(_role_display_name(role), role, _role_model_path(role), pos)
-
-func _spawn_npc_direct(npc_name: String, role: String, model_path: String, pos: Vector3) -> void:
+func _spawn_npc_direct(npc_name: String, role: String, model_path: String, pos: Vector3, look_at_pos: Vector3 = Vector3.INF) -> void:
 	var npc := CharacterBody3D.new()
 	npc.set_script(load("res://scripts/npc.gd"))
 	npc.name = "NPC_%s" % role
@@ -757,6 +799,13 @@ func _spawn_npc_direct(npc_name: String, role: String, model_path: String, pos: 
 	npc.model_path = model_path
 	get_tree().current_scene.add_child(npc)
 	npc.global_position = pos
+	if look_at_pos != Vector3.INF:
+		var target := look_at_pos
+		target.y = npc.global_position.y
+		if npc.global_position.distance_to(target) > 0.01:
+			npc.look_at(target, Vector3.UP)
+			npc.rotation.x = 0
+			npc.rotation.z = 0
 
 func _role_display_name(role: String) -> String:
 	match role:
