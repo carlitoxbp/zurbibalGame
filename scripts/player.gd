@@ -1355,6 +1355,9 @@ func _update_mounted(_delta: float, direction: Vector3) -> void:
 	var mount_vel := direction * mount_speed
 	mounted_animal.velocity.x = mount_vel.x
 	mounted_animal.velocity.z = mount_vel.z
+	# Rotar caballo hacia la dirección de movimiento.
+	if direction.length() > 0.1:
+		mounted_animal.rotation.y = lerp_angle(mounted_animal.rotation.y, atan2(-direction.x, -direction.z), 0.15)
 	# El jugador sigue al caballo.
 	global_position = mounted_animal.global_position + Vector3(0, 1.2, 0)
 	velocity = Vector3.ZERO
