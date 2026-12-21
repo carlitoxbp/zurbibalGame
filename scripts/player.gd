@@ -342,7 +342,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.rotate_x(-event.relative.y * mouse_sensitivity)
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 
-		# ESC: cerrar crafteo / cancelar modo estructura / abrir-cerrar menú de pausa.
+		# ESC: cerrar crafteo/inventario / cancelar modo estructura / abrir-cerrar menú de pausa.
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			var hud := get_tree().get_first_node_in_group("hud")
@@ -357,6 +357,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					if not _inventory_open:
 						Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 					return
+			# Cerrar inventario si está abierto.
+			if _inventory_open:
+				_toggle_inventory()
+				return
 			var sb := get_tree().get_first_node_in_group("structure_builder")
 			if sb != null and bool(sb.get("active")):
 				sb.active = false
