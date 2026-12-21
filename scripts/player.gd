@@ -1867,27 +1867,27 @@ func _setup_flashlight() -> void:
 
 	_flashlight = SpotLight3D.new()
 	_flashlight.name = "Flashlight"
-	_flashlight.light_color = Color(1.0, 0.95, 0.8)
-	_flashlight.light_energy = 8.0
-	_flashlight.spot_range = 55.0
-	_flashlight.spot_angle = 60.0
-	_flashlight.spot_angle_attenuation = 1.2
+	_flashlight.light_color = Color(1.0, 0.98, 0.92)
+	_flashlight.light_energy = 10.0
+	_flashlight.spot_range = 60.0
+	_flashlight.spot_angle = 70.0
+	_flashlight.spot_angle_attenuation = 0.8
 	_flashlight.shadow_enabled = false
 	_flashlight.visible = false
 	camera.add_child(_flashlight)
 	_flashlight.position = Vector3(0.25, -0.35, -0.7)
 
-	# Luz de relleno para que se vea el radio alrededor del jugador (no solo mobs).
+	# Luz de relleno para que el radio se vea como de dia.
 	_flashlight_fill = OmniLight3D.new()
 	_flashlight_fill.name = "FlashlightFill"
-	_flashlight_fill.light_color = Color(1.0, 0.93, 0.78)
-	_flashlight_fill.light_energy = 2.2
-	_flashlight_fill.omni_range = 14.0
-	_flashlight_fill.omni_attenuation = 1.4
+	_flashlight_fill.light_color = Color(1.0, 0.98, 0.95)
+	_flashlight_fill.light_energy = 5.5
+	_flashlight_fill.omni_range = 22.0
+	_flashlight_fill.omni_attenuation = 0.8
 	_flashlight_fill.shadow_enabled = false
 	_flashlight_fill.visible = false
 	add_child(_flashlight_fill)
-	_flashlight_fill.position = Vector3(0, 1.5, 0)
+	_flashlight_fill.position = Vector3(0, 2.5, 0)
 
 	# Modelo de linterna (si existe).
 	if ResourceLoader.exists(FLASHLIGHT_MODEL_PATH):
