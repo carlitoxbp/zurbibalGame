@@ -764,10 +764,46 @@ func _load_model() -> void:
 	# Ajustar altura de etiqueta/icono para que no lo tape el modelo.
 	_update_label_height()
 
+	# Fallback de color si la textura importada falta (pack Quaternius Farm Animals).
+	_apply_fallback_material_if_needed(model)
+
 	# Reproducir animación idle si existe.
 	_play_model_anim(model, ["Idle", "Walk"])
 
 # Reproduce una animación si el modelo tiene AnimationPlayer.
+func _apply_fallback_material_if_needed(model: Node) -> void:
+	# Algunos FBX importados referencian Texture_1.png que puede no existir.
+	# Aplicamos un material sólido solo para modelos afectados.
+	if animal_type != "lobo" and animal_type != "gallina":
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = _fallback_color_for_type(animal_type)
+	mat.roughness = 1.0
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_apply_material_recursive(model, mat)
+
+func _fallback_color_for_type(t: String) -> Color:
+	match t:
+		"lobo":
+			return Color(0.55, 0.56, 0.60)
+		"gallina":
+			return Color(0.95, 0.92, 0.85)
+		"cerdo":
+			return Color(0.95, 0.70, 0.72)
+		"oveja":
+			return Color(0.92, 0.92, 0.90)
+		"caballo":
+			return Color(0.45, 0.30, 0.20)
+		_:
+			return Color(0.8, 0.8, 0.8)
+
+func _apply_material_recursive(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.material_override = mat
+	for child in node.get_children():
+		_apply_material_recursive(child, mat)
+
 func _play_model_anim(model: Node, anim_names) -> void:
 	var anim_player := _find_animation_player(model)
 	if anim_player == null:
