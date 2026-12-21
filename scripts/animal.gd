@@ -13,6 +13,7 @@ extends CharacterBody3D
 var health: float = 30.0
 var is_tamed: bool = false
 var pet_name: String = ""
+var is_waiting: bool = false
 var trust: float = 0.0
 var trust_max: float = 100.0
 
@@ -448,7 +449,7 @@ func _process_tamed(delta: float) -> void:
 		# La velocidad horizontal la define el jugador; solo aplicamos gravedad.
 		return
 
-	# Lobo: atacar enemigos cercanos o al que atacó el jugador.
+		# Lobo: atacar enemigos cercanos o al que atacó el jugador.
 	if animal_type == "lobo":
 		if _assist_timer > 0.0:
 			_assist_timer -= delta
@@ -468,6 +469,12 @@ func _process_tamed(delta: float) -> void:
 			_chase_and_attack_enemy(enemy, delta)
 			return
 
+	# Orden de quedarse quieto.
+	if is_waiting:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed)
+		return
+
 	# Seguir al jugador.
 	var to_player: Vector3 = player.global_position - global_position
 	to_player.y = 0.0
@@ -484,7 +491,6 @@ func _process_tamed(delta: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed)
-
 	# Producción periódica de recursos (oveja/gallina).
 	_process_resource_production(delta)
 
@@ -512,6 +518,15 @@ func command_attack_target(target: Node3D) -> void:
 		return
 	_assist_target = target
 	_assist_timer = 8.0
+
+func toggle_wait_command() -> String:
+	if not is_tamed:
+		return ""
+	is_waiting = not is_waiting
+	_update_name_label()
+	if is_waiting:
+		return "%s se queda quieto." % pet_name
+	return "%s te sigue." % pet_name
 
 func _try_attack_enemy(enemy: Node) -> void:
 	if _attack_timer > 0.0:
@@ -1037,6 +1052,8 @@ func _update_name_label() -> void:
 	var estado := "Salvaje"
 	if is_tamed:
 		estado = "Mascota"
+	if is_tamed and is_waiting:
+		estado = "Esperando"
 	if is_tamed and health <= 0.0:
 		estado = "KO"
 	label.text = "%s\n%s (%d/%d HP)" % [pet_name, estado, int(maxf(health, 0.0)), int(max_health)]

@@ -386,11 +386,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_F:
 			_toggle_flashlight_manual()
 
-		# Modo construcci?n r?pida (G).
+		# Modo construcción rápida (G).
 		if event.keycode == KEY_G:
 			var sb := get_tree().get_first_node_in_group("structure_builder")
 			if sb != null and sb.has_method("toggle_active"):
 				sb.toggle_active()
+
+		# Ordenar mascota cercana: quedarse quieto / seguir (T).
+		if event.keycode == KEY_T:
+			_toggle_nearby_pet_command()
 
 		# Controles de construcci?n r?pida cuando est? activo.
 		var sb2 := get_tree().get_first_node_in_group("structure_builder")
@@ -770,6 +774,25 @@ func _command_tamed_wolves_attack(target: Node3D) -> void:
 			continue
 		if pet.has_method("command_attack_target"):
 			pet.command_attack_target(target)
+
+# Alterna orden de mascota domesticada cercana (quedarse quieto / seguir).
+func _toggle_nearby_pet_command() -> void:
+	var nearest: Node = null
+	var nearest_dist := 6.0
+	for pet in get_tree().get_nodes_in_group("pet"):
+		if pet == null or not is_instance_valid(pet) or not (pet is Node3D):
+			continue
+		var d := global_position.distance_to((pet as Node3D).global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = pet
+	if nearest == null:
+		_show_message("No hay mascota domesticada cerca (acércate y pulsa T).")
+		return
+	if nearest.has_method("toggle_wait_command"):
+		var msg := String(nearest.toggle_wait_command())
+		if msg != "":
+			_show_message(msg)
 
 # Consume durabilidad de una herramienta.
 func _consume_tool_durability(item_id: String) -> void:
