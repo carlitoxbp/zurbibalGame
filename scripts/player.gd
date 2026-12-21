@@ -1768,7 +1768,7 @@ func _update_held_weapon_model(selected: String) -> void:
 			_held_weapon_model.rotation_degrees = Vector3(0, -90, 0)
 			_held_weapon_model.scale = Vector3(0.7, 0.7, 0.7)
 		"pico_madera", "pico_piedra", "pico_hierro":
-			_held_weapon_model.rotation_degrees = Vector3(-35, 200, 0)
+			_held_weapon_model.rotation_degrees = Vector3(-35, 110, 0)
 		"hacha_madera", "hacha_piedra":
 			_held_weapon_model.rotation_degrees = Vector3(-35, 200, 0)
 
