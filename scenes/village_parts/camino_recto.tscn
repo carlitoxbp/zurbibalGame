@@ -1,9 +1,21 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/village_part.gd" id="1_script"]
 
-[sub_resource type="StandardMaterial3D" id="mat_path"]
-albedo_color = Color(0.52, 0.46, 0.36, 1)
+[sub_resource type="StandardMaterial3D" id="mat_piedra"]
+albedo_color = Color(0.62,0.62,0.65, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_madera"]
+albedo_color = Color(0.45,0.30,0.15, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_tabla"]
+albedo_color = Color(0.72,0.52,0.28, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="mat_arena"]
+albedo_color = Color(0.86,0.78,0.55, 1)
 roughness = 1.0
 
 [node name="CaminoRecto" type="Node3D"]
@@ -14,10 +26,131 @@ role = "ninguno"
 requiere_plano = true
 part_type = "path"
 
-[node name="Path" type="CSGBox3D" parent="."]
-transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0.05,0)
-size = Vector3(2.4, 0.1, 6)
-material = SubResource("mat_path")
+[node name="B0" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,-3)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B1" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-3)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B2" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,-3)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B3" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,-2)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B4" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-2)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B5" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,-2)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B6" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,-1)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B7" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-1)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B8" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,-1)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B9" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,0)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B10" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,0)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B11" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B12" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,1)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B13" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,1)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B14" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,1)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B15" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,2)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B16" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,2)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B17" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,2)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B18" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,3)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B19" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,3)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
+
+[node name="B20" type="CSGBox3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,3)
+use_collision = true
+size = Vector3(1,1,1)
+material = SubResource("mat_arena")
 
 [node name="ConnectorA" type="Marker3D" parent="." groups=["village_connector"]]
 transform = Transform3D(1,0,0,0,1,0,0,0,1,0,0,-3)
