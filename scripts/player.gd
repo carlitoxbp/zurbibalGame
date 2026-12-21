@@ -233,11 +233,15 @@ func _set_model_visual_layer(node: Node, layer: int) -> void:
 		_set_model_visual_layer(child, layer)
 
 # Alterna entre c?mara en primera y tercera persona.
+func _is_first_person_only_item(item_id: String) -> bool:
+	# Herramientas/armas (incluye arco, picos, hachas, palas, espadas, etc.)
+	return ItemDatabase.is_tool_item(item_id)
+
 func _toggle_camera_mode() -> void:
-	# No permitir 3ra persona con arco equipado.
+	# No permitir 3ra persona con herramientas/armas en mano.
 	var selected := String(hotbar_slots[selected_slot])
-	if not _third_person and selected == "arco":
-		_show_message("No puedes usar 3ra persona con el arco.")
+	if not _third_person and _is_first_person_only_item(selected):
+		_show_message("No puedes usar 3ra persona con herramientas o armas en la mano.")
 		return
 	_third_person = not _third_person
 	# Ajustar posición de cámara.
@@ -1717,13 +1721,13 @@ func _update_held_rod_visibility() -> void:
 func _update_held_weapon_model(selected: String) -> void:
 	if camera == null:
 		return
-	# Si equipa arco y está en 3ra persona, volver a 1ra.
-	if selected == "arco" and _third_person:
+	# Si equipa herramienta/arma y está en 3ra persona, volver a 1ra.
+	if _is_first_person_only_item(selected) and _third_person:
 		_third_person = false
 		camera.position = _camera_first_person_pos
 		if _flashlight_model != null and is_instance_valid(_flashlight_model):
 			_flashlight_model.visible = _flashlight_enabled and not _third_person
-		_show_message("Con el arco solo puedes usar 1ra persona.")
+		_show_message("Con herramientas o armas solo puedes usar 1ra persona.")
 	# Si ya está el modelo correcto, nada.
 	if selected == _held_weapon_item and _held_weapon_model != null and is_instance_valid(_held_weapon_model):
 		return
