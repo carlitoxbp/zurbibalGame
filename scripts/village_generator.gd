@@ -179,11 +179,13 @@ func _try_generate_village_for_cell(cell: Vector2i) -> void:
 		_generated_cells[key] = true # no hay sitio válido en esta celda
 		return
 
+	var village := _build_village_layout(cell, center, gen)
+	if village.is_empty() or (village.get("parts", []) as Array).size() < 4:
+		# No marcar como generada: reintentar luego (puede faltar terreno/chunks).
+		print("[VillageGenerator] Aldea incompleta en celda %s (reintento futuro)" % str(cell))
+		return
 	# Marcar antes de instanciar para evitar duplicados.
 	_generated_cells[key] = true
-	var village := _build_village_layout(cell, center, gen)
-	if village.is_empty():
-		return
 	_villages.append(village)
 	_instantiate_village(village)
 	print("[VillageGenerator] Aldea generada en celda %s centro %s (%d piezas)" % [str(cell), str(center), (village.get("parts", []) as Array).size()])
@@ -256,6 +258,9 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 	var pozo := _place_part_layout(PART_POZO, center, 0.0, gen)
 	if pozo.is_empty():
 		return {}
+	var pozo_aabb: AABB = pozo.get("aabb", AABB())
+	if not _is_part_placement_valid_basic(pozo_aabb, placed, gen):
+		return {}
 	placed.append(pozo)
 	_append_connectors(open_connectors, pozo)
 
@@ -314,6 +319,8 @@ func _build_village_layout(cell: Vector2i, center: Vector3, gen: WorldGenerator)
 
 	# Asegurar mínimo 3 casas y máximo 5 casas por aldea.
 	_ensure_house_count(placed, center, gen, 3, 5)
+	# Si aún faltan piezas, forzar colocación en grilla cercana (solo evita agua/solapamiento).
+	_force_fill_village(placed, center, gen)
 
 	for p in placed:
 		(layout["parts"] as Array).append({
@@ -334,6 +341,45 @@ func _part_priority(path: String) -> int:
 	if path == PART_GRANJA or path == PART_HERRERIA or path == PART_CARPINTERIA:
 		return 2
 	return 3
+
+func _force_fill_village(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator) -> void:
+	# Garantiza varias estructuras aunque el ajuste por conectores falle.
+	var needed: Array[String] = []
+	for path in [PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_CASA_PEQUENA, PART_HERRERIA, PART_CARPINTERIA]:
+		if _can_use_part(path, placed):
+			needed.append(path)
+	if needed.is_empty():
+		return
+	var offsets: Array[Vector3] = []
+	for r in [7, 10, 13, 16]:
+		for dx in [-r, 0, r]:
+			for dz in [-r, 0, r]:
+				if dx == 0 and dz == 0:
+					continue
+				offsets.append(Vector3(dx, 0, dz))
+	# Añadir algunos intermedios.
+	for v in [Vector3(5,0,10), Vector3(-5,0,10), Vector3(10,0,5), Vector3(-10,0,5), Vector3(5,0,-10), Vector3(-5,0,-10), Vector3(10,0,-5), Vector3(-10,0,-5)]:
+		offsets.append(v)
+	var oi := 0
+	for path in needed:
+		var placed_ok := false
+		while oi < offsets.size() and not placed_ok:
+			var pos := center + offsets[oi]
+			oi += 1
+			for rot_steps in range(4):
+				var rot := float(rot_steps * 90)
+				var part_data := _place_part_layout(path, pos, rot, gen)
+				if part_data.is_empty():
+					continue
+				var aabb: AABB = part_data.get("aabb", AABB())
+				if not _is_part_placement_valid_basic(aabb, placed, gen):
+					continue
+				part_data["aabb"] = aabb
+				placed.append(part_data)
+				placed_ok = true
+				break
+		if placed.size() >= max_buildings:
+			break
 
 func _ensure_house_count(placed: Array[Dictionary], center: Vector3, gen: WorldGenerator, min_houses: int, max_houses: int) -> void:
 	var house_count := 0
@@ -409,9 +455,7 @@ func _is_part_placement_valid_basic(aabb: AABB, placed: Array[Dictionary], gen: 
 		var a := aabb.grow(-0.2)
 		if a.intersects(other.grow(-0.2)):
 			return false
-	# Agua/pendiente suave.
-	var min_h := 99999.0
-	var max_h := -99999.0
+	# Solo rechazar agua; la plataforma de soporte compensa pendientes.
 	for zi in range(3):
 		for xi in range(3):
 			var wx := aabb.position.x + (float(xi) / 2.0) * aabb.size.x
@@ -419,10 +463,6 @@ func _is_part_placement_valid_basic(aabb: AABB, placed: Array[Dictionary], gen: 
 			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
 			if h <= WorldGenerator.SEA_LEVEL + 1:
 				return false
-			min_h = minf(min_h, h)
-			max_h = maxf(max_h, h)
-	if (max_h - min_h) > 7.5:
-		return false
 	return true
 
 func _part_priority_for_need(path: String, placed: Array[Dictionary]) -> int:
@@ -635,22 +675,14 @@ func _is_part_placement_valid(node: Node3D, aabb: AABB, placed: Array[Dictionary
 		if a.intersects(other.grow(-0.35)):
 			return false
 
-	# Terreno/agua/pendiente (tolerante: la plataforma de soporte compensa desnivel).
-	var min_h := 99999.0
-	var max_h := -99999.0
-	var samples := 4
-	for zi in range(samples + 1):
-		for xi in range(samples + 1):
-			var wx := aabb.position.x + (float(xi) / float(samples)) * aabb.size.x
-			var wz := aabb.position.z + (float(zi) / float(samples)) * aabb.size.z
+	# Terreno/agua. La pendiente se compensa con plataforma de soporte.
+	for zi in range(5):
+		for xi in range(5):
+			var wx := aabb.position.x + (float(xi) / 4.0) * aabb.size.x
+			var wz := aabb.position.z + (float(zi) / 4.0) * aabb.size.z
 			var h := float(gen.get_height(int(floor(wx)), int(floor(wz))))
 			if h <= WorldGenerator.SEA_LEVEL + 1:
 				return false
-			min_h = minf(min_h, h)
-			max_h = maxf(max_h, h)
-	# Permitir más pendiente; _add_support_platform rellena debajo.
-	if (max_h - min_h) > 7.5:
-		return false
 	return true
 
 func _get_ground_y_for_part(node: Node3D, gen: WorldGenerator) -> float:
@@ -849,7 +881,7 @@ func receive_village_rpc(village: Dictionary) -> void:
 	print("[VillageGenerator] Aldea recibida por red en celda %s" % key)
 
 # --- Guardado / carga ---
-const VILLAGE_LAYOUT_VERSION := 4
+const VILLAGE_LAYOUT_VERSION := 5
 
 func get_save_data() -> Array:
 	# Guardar con versión de layout para poder invalidar aldeas viejas.
