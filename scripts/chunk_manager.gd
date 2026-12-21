@@ -278,7 +278,7 @@ func _rebuild_chunk_debug() -> void:
 	add_child(_chunk_debug_root)
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.2, 1.0, 1.0, 1.0)
+	mat.albedo_color = Color(1.0, 1.0, 0.0, 1.0) # amarillo
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.no_depth_test = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -293,21 +293,30 @@ func _rebuild_chunk_debug() -> void:
 		var mi := MeshInstance3D.new()
 		var im := ImmediateMesh.new()
 		im.surface_begin(Mesh.PRIMITIVE_LINES)
-		# Base rectangle
-		_add_line(im, origin + Vector3(0,0,0), origin + Vector3(sx,0,0))
-		_add_line(im, origin + Vector3(sx,0,0), origin + Vector3(sx,0,sz))
-		_add_line(im, origin + Vector3(sx,0,sz), origin + Vector3(0,0,sz))
-		_add_line(im, origin + Vector3(0,0,sz), origin + Vector3(0,0,0))
-		# Top rectangle
+
+		# Marco superior del chunk (borde horizontal superior).
 		_add_line(im, origin + Vector3(0,sy,0), origin + Vector3(sx,sy,0))
 		_add_line(im, origin + Vector3(sx,sy,0), origin + Vector3(sx,sy,sz))
 		_add_line(im, origin + Vector3(sx,sy,sz), origin + Vector3(0,sy,sz))
 		_add_line(im, origin + Vector3(0,sy,sz), origin + Vector3(0,sy,0))
-		# Vertical corners
+
+		# Divisiones verticales de secciones (cada 16 bloques) y esquinas completas.
+		var step := 16
+		var y := 0
+		while y <= sy:
+			# marco horizontal por seccion
+			_add_line(im, origin + Vector3(0,y,0), origin + Vector3(sx,y,0))
+			_add_line(im, origin + Vector3(sx,y,0), origin + Vector3(sx,y,sz))
+			_add_line(im, origin + Vector3(sx,y,sz), origin + Vector3(0,y,sz))
+			_add_line(im, origin + Vector3(0,y,sz), origin + Vector3(0,y,0))
+			y += step
+
+		# Lineas verticales en las esquinas
 		_add_line(im, origin + Vector3(0,0,0), origin + Vector3(0,sy,0))
 		_add_line(im, origin + Vector3(sx,0,0), origin + Vector3(sx,sy,0))
 		_add_line(im, origin + Vector3(sx,0,sz), origin + Vector3(sx,sy,sz))
 		_add_line(im, origin + Vector3(0,0,sz), origin + Vector3(0,sy,sz))
+
 		im.surface_end()
 		mi.mesh = im
 		mi.material_override = mat
