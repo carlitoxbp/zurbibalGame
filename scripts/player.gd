@@ -420,9 +420,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.keycode == KEY_PAGEUP:
 				sb2.set_dimensions(int(sb2.size_x), int(sb2.size_y), int(sb2.size_z) + 1)
 
-		# Alternar visualizaci?n de colisiones (debug).
+		# Debug de chunks tipo Minecraft (F4).
 		if event.keycode == KEY_F4:
-			_toggle_collision_debug()
+			_toggle_chunk_debug()
 
 		# Debug de aldeas (F10).
 		if event.keycode == KEY_F10:
@@ -1665,6 +1665,14 @@ var _collision_debug_enabled: bool = false
 var _collision_debug_timer: float = 0.0
 
 # Muestra/oculta mallas de colisi?n en rojo (debug).
+func _toggle_chunk_debug() -> void:
+	var cm := get_tree().get_first_node_in_group("chunk_manager")
+	if cm != null and cm.has_method("toggle_chunk_debug"):
+		cm.toggle_chunk_debug()
+		_show_message("Debug chunks (F4)")
+	else:
+		_show_message("ChunkManager no encontrado")
+
 func _toggle_collision_debug() -> void:
 	_collision_debug_enabled = not _collision_debug_enabled
 	if _collision_debug_enabled:

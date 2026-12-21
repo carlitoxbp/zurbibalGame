@@ -167,6 +167,7 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 		mesh.surface_set_material(0, mat)
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk_root.add_child(mi)
 
 	var collision_faces: PackedVector3Array = mesh_data.get("collision_faces", PackedVector3Array())

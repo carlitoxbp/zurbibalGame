@@ -40,6 +40,10 @@ var _task_ids: Array[int] = []
 # Bandera para indicar que el gestor se está cerrando.
 var _exiting: bool = false
 
+# Debug de chunks (F4)
+var _chunk_debug_enabled: bool = false
+var _chunk_debug_root: Node3D = null
+
 func _ready() -> void:
 	# Registramos el gestor en un grupo para que otros nodos lo encuentren.
 	add_to_group("chunk_manager")
@@ -210,8 +214,8 @@ func _create_chunk_node(chunk_pos: Vector2i, data: PackedByteArray, mesh_data: D
 		mesh_instance = MeshInstance3D.new()
 		mesh_instance.name = "Mesh"
 		mesh_instance.mesh = mesh
-		# Sombras activadas para mejor aspecto.
-		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Sin sombras para evitar bordes/cuadrados entre chunks.
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk_root.add_child(mesh_instance)
 
 	# Colisión estática por chunk (solo bloques sólidos).
@@ -245,9 +249,73 @@ func _unload_chunk(chunk_pos: Vector2i) -> void:
 	if node != null and is_instance_valid(node):
 		node.queue_free()
 	_chunks.erase(chunk_pos)
+	if _chunk_debug_enabled:
+		_rebuild_chunk_debug()
 
 # Crea el material compartido para el terreno voxel.
 # Usa la textura de KayKit BlockBits para que el mundo se vea con ese estilo.
+
+func toggle_chunk_debug() -> void:
+	_chunk_debug_enabled = not _chunk_debug_enabled
+	if _chunk_debug_enabled:
+		_rebuild_chunk_debug()
+		print("[ChunkManager] Debug chunks: ON")
+	else:
+		_clear_chunk_debug()
+		print("[ChunkManager] Debug chunks: OFF")
+
+func _clear_chunk_debug() -> void:
+	if _chunk_debug_root != null and is_instance_valid(_chunk_debug_root):
+		_chunk_debug_root.queue_free()
+	_chunk_debug_root = null
+
+func _rebuild_chunk_debug() -> void:
+	_clear_chunk_debug()
+	if not _chunk_debug_enabled:
+		return
+	_chunk_debug_root = Node3D.new()
+	_chunk_debug_root.name = "ChunkDebugRoot"
+	add_child(_chunk_debug_root)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 1.0, 0.0, 1.0)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = false
+
+	var sx := WorldGenerator.CHUNK_SIZE_X
+	var sz := WorldGenerator.CHUNK_SIZE_Z
+	var sy := WorldGenerator.CHUNK_SIZE_Y
+
+	for key in _chunks.keys():
+		var cp: Vector2i = key
+		var origin := Vector3(cp.x * sx, 0, cp.y * sz)
+		var mi := MeshInstance3D.new()
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_LINES)
+		# Base rectangle
+		_add_line(im, origin + Vector3(0,0,0), origin + Vector3(sx,0,0))
+		_add_line(im, origin + Vector3(sx,0,0), origin + Vector3(sx,0,sz))
+		_add_line(im, origin + Vector3(sx,0,sz), origin + Vector3(0,0,sz))
+		_add_line(im, origin + Vector3(0,0,sz), origin + Vector3(0,0,0))
+		# Top rectangle
+		_add_line(im, origin + Vector3(0,sy,0), origin + Vector3(sx,sy,0))
+		_add_line(im, origin + Vector3(sx,sy,0), origin + Vector3(sx,sy,sz))
+		_add_line(im, origin + Vector3(sx,sy,sz), origin + Vector3(0,sy,sz))
+		_add_line(im, origin + Vector3(0,sy,sz), origin + Vector3(0,sy,0))
+		# Vertical corners
+		_add_line(im, origin + Vector3(0,0,0), origin + Vector3(0,sy,0))
+		_add_line(im, origin + Vector3(sx,0,0), origin + Vector3(sx,sy,0))
+		_add_line(im, origin + Vector3(sx,0,sz), origin + Vector3(sx,sy,sz))
+		_add_line(im, origin + Vector3(0,0,sz), origin + Vector3(0,sy,sz))
+		im.surface_end()
+		mi.mesh = im
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_chunk_debug_root.add_child(mi)
+
+func _add_line(im: ImmediateMesh, a: Vector3, b: Vector3) -> void:
+	im.surface_add_vertex(a)
+	im.surface_add_vertex(b)
 func _create_atlas_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	var texture_path := "res://assets/KayKit_BlockBits_1.0_FREE/Assets/gltf/block_bits_texture.png"

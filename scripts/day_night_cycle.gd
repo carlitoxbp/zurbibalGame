@@ -4,7 +4,7 @@ extends DirectionalLight3D
 # Un ciclo completo dura "cycle_minutes" minutos.
 
 # Duración del ciclo completo en minutos.
-@export var cycle_minutes: float = 60.10
+@export var cycle_minutes: float = 5.10
 
 # Ángulo inicial en grados (elevación del sol).
 @export var initial_angle_degrees: float = 45.0
@@ -55,7 +55,7 @@ func _update_rotation() -> void:
 	if sun_dir.y > 0.0:
 		# Sol sobre el horizonte: luz normal.
 		light_energy = lerpf(0.0, 1.2, clampf(sun_dir.y, 0.0, 1.0))
-		shadow_enabled = true
+		shadow_enabled = false
 		is_night = false
 	else:
 		# Noche: luz muy tenue (luz de luna ambiente mínima) para dar tensión real.
