@@ -37,6 +37,7 @@ const MODELS := {
 	"skeleton": "res://assets/Monster Pack Animated by Quaternius/FBX/Skeleton.fbx",
 	"boss_slime": "res://assets/Monster Pack Animated by Quaternius/FBX/Slime.fbx",
 	"dragon_boss": "res://assets/Dragon/upload/Dragon2.glb",
+	"la_cosa": "res://assets/Monster Pack Animated by Quaternius/FBX/Skeleton.fbx",
 }
 
 func _ready() -> void:

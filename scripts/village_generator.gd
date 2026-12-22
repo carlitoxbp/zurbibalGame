@@ -699,10 +699,14 @@ func _spawn_campfire_group_for_part(part: Node3D) -> void:
 	# Se generan cuando el jugador esté cerca (evita caer al vacio antes de que cargue el terreno).
 	var npc_models := [
 		"res://assets/NPC/King/King.fbx",
-		"res://assets/NPC/Witch/Witch.fbx",
+		"res://assets/NPC/Animated Woman-nIItLV9nxS/Formal.fbx",
 		"res://assets/NPC/Animated Woman-nIItLV9nxS/Formal.fbx"
 	]
 	var npc_names := ["Aldeano", "Viajera", "Vecina"]
+	# Probabilidad baja de que aparezca una bruja en la aldea.
+	var witch_index := -1
+	if randf() < 0.12:
+		witch_index = randi() % 3
 	var offsets := [
 		Vector3(-4.5, 0.0, 4.5),
 		Vector3(5.5, 0.0, -2.5),
@@ -713,11 +717,18 @@ func _spawn_campfire_group_for_part(part: Node3D) -> void:
 		var world_pos := part.to_global(local_pos)
 		if gen != null:
 			world_pos.y = float(gen.get_height(int(floor(world_pos.x)), int(floor(world_pos.z))))
+		var role := "aldeano"
+		var npc_name: String = npc_names[i % npc_names.size()]
+		var model_path: String = npc_models[i % npc_models.size()]
+		if i == witch_index:
+			role = "bruja"
+			npc_name = "Bruja"
+			model_path = "res://assets/NPC/Witch/Witch.fbx"
 		_pending_npc_spawns.append({
 			"pos": world_pos,
-			"role": "aldeano",
-			"name": npc_names[i % npc_names.size()],
-			"model_path": npc_models[i % npc_models.size()],
+			"role": role,
+			"name": npc_name,
+			"model_path": model_path,
 			"look_at": campfire.global_position
 		})
 

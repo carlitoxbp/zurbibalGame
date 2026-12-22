@@ -13,12 +13,15 @@ var _player_near: bool = false
 var _bow_node: Node3D = null
 var _attack_cooldown: float = 0.0
 const NPC_BOW_MODEL_PATH := "res://assets/Medieval Weapons Pack by Quaternius/FBX/Bow_Wooden.fbx"
+var _gift_item: String = ""
+var _gift_given: bool = false
 
 func _ready() -> void:
 	add_to_group("npc")
 	_load_model()
 	_update_label()
 	_ensure_collision()
+	_setup_npc_special()
 	_update_info_label(false)
 
 func _physics_process(delta: float) -> void:
@@ -128,7 +131,11 @@ func get_role_description() -> String:
 			return "Carpintero: fabrica madera, bloques y herramientas basicas."
 		"granjero":
 			return "Granjero: prepara comida, cuerda, cebo y utiles."
+		"bruja":
+			return "Bruja: pide carne de dragon para invocar algo..."
 		_:
+			if has_gift():
+				return "Aldeano: parece que tiene un regalo para ti."
 			return "Aldeano: descansa junto a la fogata."
 
 func _is_crafter_role() -> bool:
@@ -154,8 +161,22 @@ func interact(player: Node) -> void:
 	_interact_anim_timer = 1.5
 	_play_npc_anim(["Interact", "Interect", "Interaction", "Talk", "Wave", "Pickup", "interact", "Idle"])
 
-	# NPCs de aldea (no crafteo): solo mensaje random.
+	# Bruja: pide carne de dragon para invocar "La Cosa".
+	if npc_role == "bruja":
+		_handle_witch_interact(player)
+		return
+
+	# NPCs de aldea (no crafteo): regalo o mensaje random.
 	if not _is_crafter_role():
+		if has_gift() and player.has_method("add_item"):
+			player.add_item(_gift_item, 1)
+			_gift_given = true
+			var msg := "Toma, te regalo esto: %s" % _gift_item
+			if player.has_method("_show_message"):
+				player._show_message("%s: %s" % [npc_name, msg])
+			_update_label()
+			_update_info_label(true)
+			return
 		var msg := _random_encouragement()
 		if player.has_method("_show_message"):
 			player._show_message("%s: %s" % [npc_name, msg])
@@ -186,6 +207,47 @@ func interact(player: Node) -> void:
 func get_role() -> String:
 	return npc_role
 
+
+
+func _handle_witch_interact(player: Node) -> void:
+	if player == null:
+		return
+	var has_meat := player.has_method("get_item_count") and int(player.get_item_count("carne_dragon")) > 0
+	if not has_meat:
+		var msg := "Traeme carne de dragon y invocare a La Cosa..."
+		if player.has_method("_show_message"):
+			player._show_message("%s: %s" % [npc_name, msg])
+		var info := get_node_or_null("InfoLabel")
+		if info != null and info is Label3D:
+			info.text = msg
+		return
+
+	# Consumir carne y invocar.
+	if player.has_method("add_item"):
+		player.add_item("carne_dragon", -1)
+	if player.has_method("_show_message"):
+		player._show_message("%s: El ritual comienza... ¡aparecio La Cosa!" % npc_name)
+
+	var scene: PackedScene = load("res://scenes/Enemy.tscn")
+	if scene == null:
+		return
+	var boss := scene.instantiate()
+	boss.set("enemy_type", "la_cosa")
+	var pos := global_position + (-global_transform.basis.z * 3.0) + Vector3(0, 1.0, 0)
+	boss.global_position = pos
+	get_tree().current_scene.add_child(boss)
+func _setup_npc_special() -> void:
+	# Regalo aleatorio (baja probabilidad) para NPCs de aldea.
+	if not _is_crafter_role() and npc_role != "bruja":
+		if randf() < 0.20:
+			var gifts := ["pico_madera", "hacha_madera", "pala_madera", "espada_madera", "arco", "pico_piedra", "hacha_piedra"]
+			_gift_item = gifts[randi() % gifts.size()]
+
+func get_gift_item() -> String:
+	return _gift_item
+
+func has_gift() -> bool:
+	return _gift_item != "" and not _gift_given
 func _play_npc_anim(anim_names: Array) -> void:
 	if _anim_player == null or not is_instance_valid(_anim_player):
 		return
