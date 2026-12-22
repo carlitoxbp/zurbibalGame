@@ -50,11 +50,37 @@ var _hovered_inventory_item: String = ""
 func _update_clock_label() -> void:
 	if _clock_label == null:
 		return
+	var time_text := "Hora: --:--"
 	var dn := get_tree().get_first_node_in_group("day_night")
 	if dn != null and dn.has_method("get_time_text"):
-		_clock_label.text = "Hora: %s" % str(dn.get_time_text())
-	else:
-		_clock_label.text = "Hora: --:--"
+		time_text = "Hora: %s" % str(dn.get_time_text())
+
+	var biome_text := ""
+	var player := get_tree().get_first_node_in_group("player")
+	var cm := get_tree().get_first_node_in_group("chunk_manager")
+	if player != null and player is Node3D and cm != null and cm.has_method("get_generator"):
+		var gen = cm.get_generator()
+		if gen != null and gen.has_method("get_biome"):
+			var p3 := (player as Node3D).global_position
+			var biome = gen.get_biome(int(floor(p3.x)), int(floor(p3.z)))
+			biome_text = " | Terreno: %s" % _biome_name(biome)
+	_clock_label.text = time_text + biome_text
+
+func _biome_name(biome) -> String:
+	# WorldGenerator.Biome enum: PRADERA, BOSQUE, PLAYA, MONTAÑA, OCEANO
+	match int(biome):
+		0:
+			return "Pradera"
+		1:
+			return "Bosque"
+		2:
+			return "Playa"
+		3:
+			return "Montaña"
+		4:
+			return "Océano"
+		_:
+			return "Desconocido"
 func _update_net_label() -> void:
 	if _net_label == null:
 		return
@@ -397,7 +423,7 @@ func _ready() -> void:
 	_clock_label = Label.new()
 	_clock_label.name = "ClockLabel"
 	_clock_label.position = Vector2(16, 188)
-	_clock_label.size = Vector2(260, 24)
+	_clock_label.size = Vector2(420, 24)
 	add_child(_clock_label)
 	_update_clock_label()
 
