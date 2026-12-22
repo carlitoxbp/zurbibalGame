@@ -53,8 +53,14 @@ func _ready() -> void:
 	if gs != null and "chunk_render_radius" in gs:
 		render_radius = clampi(int(gs.chunk_render_radius), 4, 16)
 
+	# Usar semilla de red/configuracion (solo o multijugador).
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and "world_seed" in net:
+		world_seed = int(net.world_seed)
+
 	# Creamos el generador con la semilla configurada.
 	generator = WorldGenerator.new(world_seed)
+	print("[ChunkManager] Semilla del mundo: %d" % world_seed)
 
 	# Creamos el material compartido con atlas procedural.
 	_material = _create_atlas_material()

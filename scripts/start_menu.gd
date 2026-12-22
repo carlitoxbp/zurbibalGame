@@ -21,10 +21,12 @@ var _mob_option: OptionButton = null
 var _res_option: OptionButton = null
 var _fullscreen_check: CheckBox = null
 var _chunk_option: OptionButton = null
+var _seed_input: LineEdit = null
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_settings_ui()
+	_build_solo_seed_ui()
 	_show_main_menu()
 	_set_status("Listo.")
 	# Conectar señales de red.
@@ -74,7 +76,10 @@ func _start_solo_game(gender: String) -> void:
 			net.reset_network()
 		net.selected_gender = gender
 		net.local_player_name = "Jugador"
-	_set_status("Iniciando partida en solitario...")
+		var seed_value := _get_seed_value()
+		if "world_seed" in net:
+			net.world_seed = seed_value
+	_set_status("Iniciando partida en solitario... (semilla %d)" % _get_seed_value())
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
 
 func _on_male_pressed() -> void:
@@ -137,6 +142,58 @@ func _apply_name_to_net(net: Node) -> void:
 		pname = name_input.text.strip_edges()
 	net.local_player_name = pname
 
+
+func _build_solo_seed_ui() -> void:
+	if solo_panel == null:
+		return
+	var vbox := solo_panel.get_node_or_null("SoloVBox")
+	if vbox == null:
+		# fallback: usar el primer VBoxContainer
+		for c in solo_panel.get_children():
+			if c is VBoxContainer:
+				vbox = c
+				break
+	if vbox == null:
+		return
+	if vbox.get_node_or_null("SeedLabel") != null:
+		return
+
+	var lbl := Label.new()
+	lbl.name = "SeedLabel"
+	lbl.text = "Semilla del mundo (vacio = aleatoria)"
+	vbox.add_child(lbl)
+
+	var h := HBoxContainer.new()
+	h.name = "SeedRow"
+	vbox.add_child(h)
+
+	_seed_input = LineEdit.new()
+	_seed_input.name = "SeedInput"
+	_seed_input.placeholder_text = "Ej: 1337"
+	_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(_seed_input)
+
+	var rand_btn := Button.new()
+	rand_btn.text = "Aleatoria"
+	rand_btn.pressed.connect(func():
+		if _seed_input != null:
+			_seed_input.text = str(randi() % 1000000)
+	)
+	h.add_child(rand_btn)
+
+func _get_seed_value() -> int:
+	if _seed_input == null:
+		return 1337
+	var txt := _seed_input.text.strip_edges()
+	if txt == "":
+		return int(randi() % 1000000)
+	if txt.is_valid_int():
+		return int(txt)
+	# Convertir texto a hash simple.
+	var h := 0
+	for i in range(txt.length()):
+		h = int((h * 31 + txt.unicode_at(i)) & 0x7fffffff)
+	return maxi(h, 1)
 func _build_settings_ui() -> void:
 	if settings_panel == null:
 		return
