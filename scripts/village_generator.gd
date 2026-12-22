@@ -732,7 +732,7 @@ func _process_pending_npc_spawns() -> void:
 	var cm := _get_chunk_manager()
 	if cm != null and "CHUNK_SIZE" in cm:
 		chunk_size = int(cm.CHUNK_SIZE)
-	var max_dist := float(chunk_size * 4)
+	var max_dist := float(chunk_size * 1)
 
 	var remaining: Array[Dictionary] = []
 	for item in _pending_npc_spawns:
