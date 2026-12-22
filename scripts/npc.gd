@@ -10,6 +10,9 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim_player: AnimationPlayer = null
 var _interact_anim_timer: float = 0.0
 var _player_near: bool = false
+var _bow_node: Node3D = null
+var _attack_cooldown: float = 0.0
+const NPC_BOW_MODEL_PATH := "res://assets/Medieval Weapons Pack by Quaternius/FBX/Bow_Wooden.fbx"
 
 func _ready() -> void:
 	add_to_group("npc")
@@ -27,12 +30,24 @@ func _physics_process(delta: float) -> void:
 	velocity.z = 0.0
 	move_and_slide()
 
-	if _interact_anim_timer > 0.0:
-		_interact_anim_timer -= delta
-		if _interact_anim_timer <= 0.0:
-			_play_npc_anim(["Idle", "Idle_loop", "idle"])
+	_attack_cooldown = maxf(_attack_cooldown - delta, 0.0)
+	var target := _find_nearby_enemy()
+	if target != null:
+		_face_target(target.global_position)
+		_set_bow_visible(true)
+		if _attack_cooldown <= 0.0:
+			_shoot_enemy(target)
+			_attack_cooldown = 1.4
+		if _interact_anim_timer > 0.0:
+			_interact_anim_timer -= delta
 	else:
-		_play_npc_anim(["Idle", "Idle_loop", "idle"])
+		_set_bow_visible(false)
+		if _interact_anim_timer > 0.0:
+			_interact_anim_timer -= delta
+			if _interact_anim_timer <= 0.0:
+				_play_npc_anim(["Idle", "Idle_loop", "idle"])
+		else:
+			_play_npc_anim(["Idle", "Idle_loop", "idle"])
 
 	_update_proximity_ui()
 
@@ -208,6 +223,67 @@ func _resolve_anim_name(ap: AnimationPlayer, wanted: String) -> String:
 			return String(a)
 	return ""
 
+
+func _find_nearby_enemy() -> Node3D:
+	var best: Node3D = null
+	var best_d := 22.0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e == null or not (e is Node3D):
+			continue
+		var n := e as Node3D
+		if n.has_method("is_dead") and bool(n.is_dead()):
+			continue
+		var d := global_position.distance_to(n.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
+
+func _face_target(target_pos: Vector3) -> void:
+	var dir := target_pos - global_position
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		return
+	rotation.y = atan2(dir.x, dir.z)
+
+func _ensure_bow() -> void:
+	if _bow_node != null and is_instance_valid(_bow_node):
+		return
+	if not ResourceLoader.exists(NPC_BOW_MODEL_PATH):
+		return
+	var scene := load(NPC_BOW_MODEL_PATH) as PackedScene
+	if scene == null:
+		return
+	_bow_node = scene.instantiate() as Node3D
+	_bow_node.name = "NPCBow"
+	add_child(_bow_node)
+	_bow_node.position = Vector3(0.35, 1.1, -0.35)
+	_bow_node.rotation_degrees = Vector3(0, 90, 0)
+	_bow_node.scale = Vector3(0.8, 0.8, 0.8)
+	_bow_node.visible = false
+
+func _set_bow_visible(v: bool) -> void:
+	_ensure_bow()
+	if _bow_node != null and is_instance_valid(_bow_node):
+		_bow_node.visible = v
+
+func _shoot_enemy(target: Node3D) -> void:
+	var arrow_script = load("res://scripts/arrow_projectile.gd")
+	if arrow_script == null:
+		return
+	var arrow := Area3D.new()
+	arrow.set_script(arrow_script)
+	get_tree().current_scene.add_child(arrow)
+	var origin := global_position + Vector3(0, 1.2, 0)
+	var aim_pos := target.global_position + Vector3(0, 1.0, 0)
+	var dir := (aim_pos - origin).normalized()
+	if dir.length() < 0.001:
+		dir = -global_transform.basis.z
+	arrow.global_position = origin + dir * 0.8
+	if arrow.has_method("setup"):
+		arrow.setup(dir, 28.0, 12.0, self)
+	_interact_anim_timer = 0.4
+	_play_npc_anim(["Interact", "Attack", "Shoot", "Idle"])
 func _find_animation_player(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
 		return node
