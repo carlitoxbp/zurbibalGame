@@ -516,10 +516,17 @@ func _setup_pause_options() -> void:
 
 	ov.add_child(_mk_pause_label("Resolucion"))
 	_pause_res_option = OptionButton.new()
-	_pause_res_option.add_item("960 x 540")
-	_pause_res_option.add_item("1280 x 720")
-	_pause_res_option.add_item("1600 x 900")
-	_pause_res_option.add_item("1920 x 1080")
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs != null and gs.has_method("get_resolution_options"):
+		var opts = gs.get_resolution_options()
+		for i in range(opts.size()):
+			var label := str(opts[i].x) + " x " + str(opts[i].y)
+			if gs.has_method("get_resolution_label"):
+				label = str(gs.get_resolution_label(i))
+			_pause_res_option.add_item(label)
+	else:
+		_pause_res_option.add_item("960 x 540")
+		_pause_res_option.add_item("1280 x 720")
 	ov.add_child(_pause_res_option)
 
 	_pause_fullscreen_check = CheckBox.new()
@@ -562,10 +569,10 @@ func _sync_pause_options_ui() -> void:
 	var gs := get_node_or_null("/root/GameSettings")
 	if gs == null:
 		return
-	if _pause_tree_option != null:
-		_pause_tree_option.selected = clampi(int(gs.tree_density), 0, 2)
-	if _pause_mob_option != null:
-		_pause_mob_option.selected = clampi(int(gs.spawn_density), 0, 2)
+	if _pause_tree_option != null and gs.has_method("get_tree_preset_index"):
+		_pause_tree_option.select(clampi(int(gs.get_tree_preset_index()), 0, max(0, _pause_tree_option.item_count - 1)))
+	if _pause_mob_option != null and gs.has_method("get_mob_preset_index"):
+		_pause_mob_option.select(clampi(int(gs.get_mob_preset_index()), 0, max(0, _pause_mob_option.item_count - 1)))
 	if _pause_chunk_option != null:
 		var idx := 1
 		var vals := [4,6,8,10,12,16]
@@ -573,17 +580,11 @@ func _sync_pause_options_ui() -> void:
 			if int(gs.chunk_render_radius) == vals[i]:
 				idx = i
 				break
-		_pause_chunk_option.selected = idx
+		_pause_chunk_option.select(idx)
 	if _pause_fullscreen_check != null:
-		_pause_fullscreen_check.button_pressed = bool(gs.fullscreen)
+		_pause_fullscreen_check.button_pressed = bool(gs.fullscreen_enabled)
 	if _pause_res_option != null:
-		var res_idx := 0
-		var sizes := [Vector2i(960,540), Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080)]
-		for i in range(sizes.size()):
-			if sizes[i] == Vector2i(int(gs.resolution.x), int(gs.resolution.y)):
-				res_idx = i
-				break
-		_pause_res_option.selected = res_idx
+		_pause_res_option.select(clampi(int(gs.window_size_index), 0, max(0, _pause_res_option.item_count - 1)))
 
 func _on_pause_options_pressed() -> void:
 	if _pause_options_panel == null:
@@ -596,19 +597,18 @@ func _apply_pause_options() -> void:
 	var gs := get_node_or_null("/root/GameSettings")
 	if gs == null:
 		return
-	var sizes := [Vector2i(960,540), Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080)]
 	var chunks := [4,6,8,10,12,16]
-	if _pause_res_option != null:
-		gs.resolution = sizes[clampi(_pause_res_option.selected, 0, sizes.size()-1)]
-	if _pause_fullscreen_check != null:
-		gs.fullscreen = _pause_fullscreen_check.button_pressed
+	if _pause_res_option != null and gs.has_method("set_window_size_index"):
+		gs.set_window_size_index(_pause_res_option.selected)
+	if _pause_fullscreen_check != null and gs.has_method("set_fullscreen_enabled"):
+		gs.set_fullscreen_enabled(_pause_fullscreen_check.button_pressed)
 	if _pause_chunk_option != null:
 		gs.chunk_render_radius = int(chunks[clampi(_pause_chunk_option.selected, 0, chunks.size()-1)])
-	if _pause_tree_option != null:
-		gs.tree_density = _pause_tree_option.selected
-	if _pause_mob_option != null:
-		gs.spawn_density = _pause_mob_option.selected
-	gs.apply_all()
+	if _pause_tree_option != null and gs.has_method("apply_tree_preset"):
+		gs.apply_tree_preset(_pause_tree_option.selected)
+	if _pause_mob_option != null and gs.has_method("apply_mob_preset"):
+		gs.apply_mob_preset(_pause_mob_option.selected)
+	gs.apply_video_settings()
 	gs.save_settings()
 	show_message("Opciones aplicadas.")
 func toggle_pause_menu() -> bool:
