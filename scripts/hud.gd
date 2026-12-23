@@ -633,6 +633,7 @@ func update_hotbar(slots: Array, selected_index: int, inventory: Dictionary) -> 
 		slot_panel.source_type = "hotbar"
 		slot_panel.item_id = item_id
 		slot_panel.slot_index = i
+		slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.12, 0.12, 0.12, 0.85)
 		sb.border_width_left = 2
@@ -648,6 +649,7 @@ func update_hotbar(slots: Array, selected_index: int, inventory: Dictionary) -> 
 		hotbar_hbox.add_child(slot_panel)
 
 		var margin := MarginContainer.new()
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		margin.add_theme_constant_override("margin_left", 4)
 		margin.add_theme_constant_override("margin_right", 4)
 		margin.add_theme_constant_override("margin_top", 4)
@@ -656,6 +658,7 @@ func update_hotbar(slots: Array, selected_index: int, inventory: Dictionary) -> 
 
 		var vbox := VBoxContainer.new()
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		margin.add_child(vbox)
 
 		var num_label := Label.new()
@@ -663,6 +666,7 @@ func update_hotbar(slots: Array, selected_index: int, inventory: Dictionary) -> 
 		num_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		num_label.add_theme_font_size_override("font_size", 10)
 		num_label.modulate = Color(0.9, 0.9, 0.9, 0.8)
+		num_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_child(num_label)
 
 		var icon_path := _item_icon_path(item_id)
