@@ -1038,15 +1038,13 @@ func _die() -> void:
 
 # Llamado por HUD (botón Reaparecer).
 func respawn_player() -> void:
-	# Pierde parte del inventario (la mitad de cada stack).
+	# Al morir los items se sueltan al suelo; aqui solo limpiamos restos.
 	for key in inventory.keys():
-		var current: int = int(inventory[key])
-		if current > 1:
-			inventory[key] = ceili(float(current) / 2.0)
-		else:
-			inventory[key] = 0
+		inventory[key] = 0
+	for i in range(hotbar_slots.size()):
+		hotbar_slots[i] = ""
 
-	# Restaura stats básicos.
+	# Restaura stats bǭsicos.
 	health = max_health
 	hunger = max_hunger * 0.7
 	stamina = max_stamina
@@ -1058,14 +1056,10 @@ func respawn_player() -> void:
 		spawn_pos = gm.spawn_position
 	global_position = spawn_pos
 	velocity = Vector3.ZERO
-	_spawned = false # Forzar recolocación segura sobre terreno.
+	_spawned = false # Forzar recolocacion segura sobre terreno.
 	is_dead = false
 	_update_hud()
 
-# Añade o quita cantidad de un item.
-# A?ade o quita cantidad de un item.
-# Si es recogida (+), intenta asignarlo a un slot vac?o del HUD.
-# Si el HUD est? lleno, queda en inventario (mochila).
 func add_item(item_id: String, amount: int) -> void:
 	if not inventory.has(item_id):
 		inventory[item_id] = 0
