@@ -323,3 +323,14 @@ static func get_durability(id: String) -> int:
 	if ITEMS.has(id):
 		return int(ITEMS[id].get("durabilidad", 0))
 	return 0
+
+# Tamanio maximo de stack: 99 por defecto, o "max_stack" definido en la base de datos.
+# Las herramientas con durabilidad no apilan (1) para conservar su durabilidad individual.
+static func get_max_stack(id: String) -> int:
+	if ITEMS.has(id):
+		var def: Dictionary = ITEMS[id]
+		if def.has("max_stack"):
+			return maxi(1, int(def["max_stack"]))
+		if get_durability(id) > 0:
+			return 1
+	return 99

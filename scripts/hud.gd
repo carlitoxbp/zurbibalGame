@@ -49,9 +49,10 @@ var _console_input: LineEdit = null
 var _console_open: bool = false
 var _hovered_inventory_item: String = "" 
 
-# Inventario.
+# Inventario (UI estilo Minecraft gestionada por InventoryUI).
 @onready var inventory_panel: PanelContainer = $InventoryPanel
 @onready var inventory_list: VBoxContainer = $InventoryPanel/InventoryVBox/InventoryScroll/InventoryList
+var inventory_ui: InventoryUI = null
 
 
 func _update_clock_label() -> void:
@@ -154,8 +155,7 @@ func _setup_help_dialog() -> void:
 - Shift: correr
 - Clic izq: atacar / minar
 - Clic der: usar / colocar / comer
-- E: comer / craftear item seleccionado / montar bote
-- B: inventario
+- E / B: inventario (también cerrar crafteo / montar bote)
 - Q: soltar item seleccionado
 - F: linterna
 - F5: camara 1ra/3ra
@@ -420,12 +420,11 @@ func _ready() -> void:
 		respawn_button.pressed.connect(_on_respawn_pressed)
 	if game_over_menu_button != null:
 		game_over_menu_button.pressed.connect(_on_pause_menu_pressed)
-	# Permitir soltar items desde hotbar al panel de inventario.
-	if inventory_panel != null:
-		inventory_panel.set_script(load("res://scripts/drag_item_slot.gd"))
-		inventory_panel.source_type = "inventory"
-		inventory_panel.item_id = ""
-		inventory_panel.slot_index = -1
+	# UI de inventario estilo Minecraft (36 slots + cursor flotante).
+	inventory_ui = InventoryUI.new()
+	inventory_ui.name = "InventoryUI"
+	add_child(inventory_ui)
+	inventory_ui.setup($HotbarPanel, hotbar_hbox, inventory_panel, $InventoryPanel/InventoryVBox)
 
 	# Reloj (hora y dia/noche)
 	_clock_label = Label.new()
@@ -769,94 +768,10 @@ func update_taming_bar(visible_bar: bool, percent: int, animal_name: String) -> 
 		taming_label.text = "Domesticando: %s (%d%%)" % [animal_name, percent]
 
 # Actualiza la hotbar inferior (estilo Minecraft).
-func update_hotbar(slots: Array, selected_index: int, inventory: Dictionary) -> void:
-	if hotbar_hbox == null:
+func update_hotbar(_slots: Array, selected_index: int, _inventory: Dictionary) -> void:
+	if inventory_ui == null:
 		return
-
-	# Firma simple para evitar reconstruir cada frame.
-	var sig := str(selected_index) + "|"
-	for i in range(slots.size()):
-		var item_id := String(slots[i])
-		sig += item_id + ":" + str(int(inventory.get(item_id, 0))) + ","
-	if sig == _hotbar_signature and hotbar_hbox.get_child_count() == slots.size():
-		return
-	_hotbar_signature = sig
-
-	for child in hotbar_hbox.get_children():
-		child.queue_free()
-
-	for i in range(slots.size()):
-		var item_id := String(slots[i])
-		var count := int(inventory.get(item_id, 0))
-		var slot_panel := PanelContainer.new()
-		slot_panel.custom_minimum_size = Vector2(72, 64)
-		# Hacer slot arrastrable/soltable.
-		slot_panel.set_script(load("res://scripts/drag_item_slot.gd"))
-		slot_panel.source_type = "hotbar"
-		slot_panel.item_id = item_id
-		slot_panel.slot_index = i
-		slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.12, 0.12, 0.12, 0.85)
-		sb.border_width_left = 2
-		sb.border_width_top = 2
-		sb.border_width_right = 2
-		sb.border_width_bottom = 2
-		sb.border_color = Color(1, 0.9, 0.2, 1) if i == selected_index else Color(0.45, 0.45, 0.45, 1)
-		sb.corner_radius_top_left = 4
-		sb.corner_radius_top_right = 4
-		sb.corner_radius_bottom_left = 4
-		sb.corner_radius_bottom_right = 4
-		slot_panel.add_theme_stylebox_override("panel", sb)
-		hotbar_hbox.add_child(slot_panel)
-
-		var margin := MarginContainer.new()
-		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		margin.add_theme_constant_override("margin_left", 4)
-		margin.add_theme_constant_override("margin_right", 4)
-		margin.add_theme_constant_override("margin_top", 4)
-		margin.add_theme_constant_override("margin_bottom", 4)
-		slot_panel.add_child(margin)
-
-		var vbox := VBoxContainer.new()
-		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		margin.add_child(vbox)
-
-		var num_label := Label.new()
-		num_label.text = str(i + 1)
-		num_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		num_label.add_theme_font_size_override("font_size", 10)
-		num_label.modulate = Color(0.9, 0.9, 0.9, 0.8)
-		num_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vbox.add_child(num_label)
-
-		var icon_path := _item_icon_path(item_id)
-		if icon_path != "" and ResourceLoader.exists(icon_path):
-			var icon := TextureRect.new()
-			icon.texture = load(icon_path)
-			icon.custom_minimum_size = Vector2(24, 24)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vbox.add_child(icon)
-
-		var name_label := Label.new()
-		name_label.text = _item_short_name(item_id)
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.add_theme_font_size_override("font_size", 11)
-		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vbox.add_child(name_label)
-
-		var count_label := Label.new()
-		count_label.text = str(count)
-		count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		count_label.add_theme_font_size_override("font_size", 12)
-		count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if count <= 0:
-			count_label.modulate = Color(0.7, 0.7, 0.7, 0.8)
-		vbox.add_child(count_label)
+	inventory_ui.refresh_hotbar(selected_index)
 
 # Nombre corto para hotbar.
 func _item_short_name(item_id: String) -> String:
@@ -904,124 +819,26 @@ func _item_icon_path(item_id: String) -> String:
 
 # Muestra/oculta inventario.
 func toggle_inventory() -> bool:
-	if inventory_panel == null:
+	if inventory_ui == null:
 		return false
-	inventory_panel.visible = not inventory_panel.visible
-	return inventory_panel.visible
+	return inventory_ui.toggle()
 
 func is_inventory_open() -> bool:
-	return inventory_panel != null and inventory_panel.visible
+	return inventory_ui != null and inventory_ui.is_open()
 
 # Actualiza la lista del inventario.
 func get_hovered_inventory_item() -> String:
-	return _hovered_inventory_item
+	if inventory_ui == null:
+		return ""
+	return inventory_ui.get_hovered_item_id()
 
 func _set_hovered_inventory_item(item_id: String) -> void:
 	_hovered_inventory_item = item_id
 
-func update_inventory(inventory: Dictionary, hotbar_slots: Array) -> void:
-	if inventory_list == null:
+func update_inventory(_inventory: Dictionary, _hotbar_slots: Array) -> void:
+	if inventory_ui == null:
 		return
-	_hovered_inventory_item = ""
-	# Limpiar lista.
-	for child in inventory_list.get_children():
-		child.queue_free()
-
-	var title := Label.new()
-	title.text = "Mochila (items extra). Q = soltar item seleccionado/hover."
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inventory_list.add_child(title)
-
-	var grid := GridContainer.new()
-	grid.columns = 9
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	inventory_list.add_child(grid)
-
-	# Construir lista de items con cantidad > 0 (solo mochila: excluir los que ya están en HUD).
-	var keys := inventory.keys()
-	keys.sort()
-	var items: Array = []
-	for k in keys:
-		var item_id := String(k)
-		var count := int(inventory.get(k, 0))
-		if count <= 0:
-			continue
-		# Si el item ya está asignado a un slot del HUD, no duplicarlo en mochila.
-		if hotbar_slots.has(item_id):
-			continue
-		items.append({"id": item_id, "count": count})
-
-	# Mostrar slots tipo Minecraft (27 slots).
-	var total_slots := 27
-	for i in range(total_slots):
-		var has_item := i < items.size()
-		var item_id := String(items[i]["id"]) if has_item else ""
-		var count := int(items[i]["count"]) if has_item else 0
-
-		var slot_panel := PanelContainer.new()
-		slot_panel.custom_minimum_size = Vector2(56, 56)
-		slot_panel.set_script(load("res://scripts/drag_item_slot.gd"))
-		slot_panel.source_type = "inventory"
-		slot_panel.item_id = item_id
-		slot_panel.slot_index = i
-		slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		var hover_id := item_id
-		slot_panel.mouse_entered.connect(func(): _set_hovered_inventory_item(hover_id))
-		slot_panel.mouse_exited.connect(func():
-			if _hovered_inventory_item == hover_id:
-				_set_hovered_inventory_item("")
-		)
-
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.16, 0.16, 0.16, 0.92)
-		sb.border_width_left = 2
-		sb.border_width_top = 2
-		sb.border_width_right = 2
-		sb.border_width_bottom = 2
-		sb.border_color = Color(0.45, 0.45, 0.45, 1)
-		sb.corner_radius_top_left = 3
-		sb.corner_radius_top_right = 3
-		sb.corner_radius_bottom_left = 3
-		sb.corner_radius_bottom_right = 3
-		slot_panel.add_theme_stylebox_override("panel", sb)
-		grid.add_child(slot_panel)
-
-		var vbox := VBoxContainer.new()
-		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot_panel.add_child(vbox)
-
-		if has_item:
-			var icon_path := _item_icon_path(item_id)
-			if icon_path != "" and ResourceLoader.exists(icon_path):
-				var icon := TextureRect.new()
-				icon.texture = load(icon_path)
-				icon.custom_minimum_size = Vector2(24, 24)
-				icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-				vbox.add_child(icon)
-
-			var name := Label.new()
-			name.text = _item_short_name(item_id)
-			name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			name.add_theme_font_size_override("font_size", 10)
-			name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vbox.add_child(name)
-
-			var count_label := Label.new()
-			count_label.text = str(count)
-			count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			count_label.add_theme_font_size_override("font_size", 11)
-			count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vbox.add_child(count_label)
-		else:
-			var empty := Label.new()
-			empty.text = ""
-			empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vbox.add_child(empty)
+	inventory_ui.refresh()
 
 # Mueve un item del inventario al HUD (hotbar).
 func _move_item_to_hud(item_id: String) -> void:

@@ -1,40 +1,93 @@
 extends Area3D
-# Objeto recogible del mundo (bayas, hongos, carne cruda, etc.).
+# Objeto recogible del mundo (bayas, hongos, carne cruda, items tirados, etc.).
 # Al tocar al jugador, se añade al inventario y desaparece.
+# Soporta lanzamiento con velocidad (throw_velocity) y metadata del stack.
 
 # Tipo de item que otorga.
 @export var item_id: String = "bayas"
 # Cantidad que otorga.
 @export var amount: int = 1
+# Metadata del stack (durabilidad, datos de pez, etc.).
+@export var metadata: Dictionary = {}
 
 # Rotación visual simple.
 @export var rotate_speed: float = 2.0
+# Velocidad inicial al lanzar el item al suelo.
+@export var throw_velocity: Vector3 = Vector3.ZERO
+# Tiempo antes de permitir recoger un item lanzado (evita recogerlo al instante).
+@export var pickup_delay: float = 0.55
+
+var _velocity: Vector3 = Vector3.ZERO
+var _age: float = 0.0
+var _collect_enabled: bool = true
+var _landed: bool = false
 
 func _ready() -> void:
 	# Conectamos la señal de colisión por código para evitar dependencia en .tscn.
 	body_entered.connect(_on_body_entered)
 	# Ajustamos color según tipo.
 	_apply_visual()
-	# Ajustamos al suelo si hay generador disponible.
-	call_deferred("_snap_to_ground")
+	_velocity = throw_velocity
+	_collect_enabled = _velocity.length_squared() < 0.01
+	_landed = _collect_enabled
+	if not _collect_enabled:
+		monitoring = false
+		call_deferred("_snap_to_ground_if_static")
+	else:
+		call_deferred("_snap_to_ground")
 
-func _process(delta: float) -> void:
+func _snap_to_ground_if_static() -> void:
+	# Los items lanzados simulan su caída; solo los estáticos se ajustan al spawn.
+	if _landed:
+		_snap_to_ground()
+
+func _physics_process(delta: float) -> void:
 	# Giro suave para que sea fácil de ver.
 	rotate_y(rotate_speed * delta)
+	_age += delta
+	if not _collect_enabled and _age >= pickup_delay:
+		_collect_enabled = true
+		monitoring = true
+	if _landed:
+		return
+	# Gravedad simple y apoyo sobre la superficie del terreno.
+	_velocity.y -= 14.0 * delta
+	global_position += _velocity * delta
+	var gen := _get_generator()
+	if gen != null:
+		var wx := int(floor(global_position.x))
+		var wz := int(floor(global_position.z))
+		var surface_y := float(gen.get_height(wx, wz)) + 0.4
+		if global_position.y <= surface_y:
+			global_position.y = surface_y
+			_velocity = Vector3.ZERO
+			_landed = true
+	elif _age > 2.0:
+		_velocity = Vector3.ZERO
+		_landed = true
 
 func _on_body_entered(body: Node) -> void:
-	if body == null:
+	if body == null or not _collect_enabled:
 		return
 	if not body.is_in_group("player"):
 		return
 	if body.has_method("add_item"):
-		body.add_item(item_id, amount)
+		body.add_item(item_id, amount, metadata)
 	if body.has_method("_show_message"):
 		body._show_message("Recogiste %s x%d" % [_display_name(), amount])
 	queue_free()
 
+func _get_generator() -> WorldGenerator:
+	var chunk_manager := get_tree().get_first_node_in_group("chunk_manager")
+	if chunk_manager == null or not chunk_manager.has_method("get_generator"):
+		return null
+	return chunk_manager.get_generator() as WorldGenerator
+
 # Nombre legible del item.
 func _display_name() -> String:
+	var db_name := ItemDatabase.get_item_name(item_id)
+	if db_name != "" and db_name != item_id:
+		return db_name.to_lower()
 	match item_id:
 		"bayas": return "bayas"
 		"hongos": return "hongos"
@@ -88,7 +141,6 @@ func _apply_visual() -> void:
 		"zanahoria":
 			mat.albedo_color = Color(1.0, 0.55, 0.1, 1.0)
 		_:
-			# Peces u otros items.
 			if item_id.begins_with("pez_"):
 				mat.albedo_color = Color(0.3, 0.6, 1.0, 1.0)
 			else:
@@ -97,10 +149,7 @@ func _apply_visual() -> void:
 
 # Coloca el pickup sobre la superficie del terreno.
 func _snap_to_ground() -> void:
-	var chunk_manager := get_tree().get_first_node_in_group("chunk_manager")
-	if chunk_manager == null or not chunk_manager.has_method("get_generator"):
-		return
-	var gen: WorldGenerator = chunk_manager.get_generator()
+	var gen := _get_generator()
 	if gen == null:
 		return
 	var wx: int = int(floor(global_position.x))

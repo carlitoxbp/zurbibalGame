@@ -236,7 +236,7 @@ func _capture_fish() -> void:
 	var item_id: String = "pez_%s" % String(fish.get("id", "comun"))
 
 	if _player != null and _player.has_method("add_item"):
-		_player.add_item(item_id, 1)
+		_player.add_item(item_id, 1, {"fish": fish.duplicate(true)})
 		# Guardamos metadatos del pez en el jugador para HUD/cocina.
 		if _player.has_method("register_fish_info"):
 			_player.register_fish_info(item_id, fish)

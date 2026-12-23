@@ -14,6 +14,11 @@ var _bow_charging: bool = false
 var _bow_charge_time: float = 0.0
 const BOW_MAX_CHARGE: float = 1.2
 
+# Inventario estilo Minecraft (36 slots: 0-8 hotbar, 9-35 mochila).
+signal item_selected(index: int, item_id: String)
+@export var pause_movement_when_inventory_open: bool = false
+var inv_system: InventorySystem = InventorySystem.new()
+
 # Controlador de jugador en primera persona + supervivencia básica.
 # Maneja movimiento, cámara, stats (vida/hambre/stamina), inventario simple,
 # comer, colocar antorchas, atacar y muerte/respawn.
@@ -271,7 +276,7 @@ func _ready() -> void:
 	_setup_held_rod()
 	if is_local_player:
 		_update_hud()
-		_show_message("E: crafteo | B: inventario | G: construir | Clic izq: atacar/minar | Clic der: usar/colocar/comer | F: linterna | F5: camara | Esc: pausa")
+		_show_message("E/B: inventario | Clic izq: atacar/minar | Clic der: usar/colocar/comer | Q: soltar | F: linterna | F5: camara | Esc: pausa")
 	else:
 		if camera != null:
 			camera.current = false
@@ -333,13 +338,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	# Selecci?n de hotbar con rueda del rat?n (opcional a teclas num?ricas).
-	if event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed and not _inventory_open:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			selected_slot = (selected_slot - 1 + hotbar_slots.size()) % hotbar_slots.size()
-			_update_hud()
+			_select_hotbar_slot((selected_slot - 1 + InventorySystem.HOTBAR_SIZE) % InventorySystem.HOTBAR_SIZE)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			selected_slot = (selected_slot + 1) % hotbar_slots.size()
-			_update_hud()
+			_select_hotbar_slot((selected_slot + 1) % InventorySystem.HOTBAR_SIZE)
 	# Rotación de cámara con movimiento del ratón.
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Rotación horizontal del cuerpo del jugador.
@@ -522,13 +525,14 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	# Salto infinito para pruebas (sin exigir estar en el suelo).
-	if Input.is_action_just_pressed("jump"):
+	if Input.is_action_just_pressed("jump") and not (_inventory_open and pause_movement_when_inventory_open):
 		velocity.y = jump_velocity
 
 	# Selección de hotbar (1-9).
-	_handle_hotbar_input()
+	if not _inventory_open:
+		_handle_hotbar_input()
 
-	# E: cerrar crafteo (si está abierto) o montar bote cercano.
+	# E: cerrar crafteo / montar bote / abrir-cerrar inventario.
 	if Input.is_action_just_pressed("inventory"):
 		# Si el panel de crafteo ya está abierto, cerrarlo.
 		var hud := get_tree().get_first_node_in_group("hud")
@@ -553,7 +557,9 @@ func _physics_process(delta: float) -> void:
 			_dismount()
 			return
 
-		# Crafteo general desactivado: ahora se hace con NPCs (clic derecho).
+		# E abre/cierra el inventario (B también). Crafteo: solo con NPCs (clic der).
+		_toggle_inventory()
+		return
 
 	# Dirección de movimiento según entrada WASD.
 	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
@@ -570,6 +576,10 @@ func _physics_process(delta: float) -> void:
 		_update_crosshair()
 		_update_hud()
 		return
+
+	# Opcional: pausar movimiento mientras el inventario está abierto.
+	if _inventory_open and pause_movement_when_inventory_open:
+		direction = Vector3.ZERO
 
 	# Correr solo si hay stamina y hay movimiento.
 	var wants_run: bool = Input.is_action_pressed("run") and direction != Vector3.ZERO and stamina > 0.5
@@ -609,16 +619,21 @@ func _update_survival(delta: float, is_running: bool) -> void:
 
 # Gestiona selección de hotbar por teclas 1-9.
 func _handle_hotbar_input() -> void:
-	for i in range(9):
+	for i in range(InventorySystem.HOTBAR_SIZE):
 		var action_name := "hotbar_%d" % (i + 1)
 		if Input.is_action_just_pressed(action_name):
-			selected_slot = i
-			_bow_charging = false
-			_bow_charge_time = 0.0
-			_reset_bow_draw_visual()
+			_select_hotbar_slot(i)
 			_show_message("Seleccionado: %s (%d)" % [_slot_display_name(hotbar_slots[selected_slot]), get_item_count(hotbar_slots[selected_slot])])
-			_update_hud()
-			_update_held_rod_visibility()
+
+# Selecciona un slot del hotbar y notifica a la UI/modelos en mano.
+func _select_hotbar_slot(index: int) -> void:
+	selected_slot = clampi(index, 0, InventorySystem.HOTBAR_SIZE - 1)
+	_bow_charging = false
+	_bow_charge_time = 0.0
+	_reset_bow_draw_visual()
+	item_selected.emit(selected_slot, String(hotbar_slots[selected_slot]))
+	_update_hud()
+	_update_held_rod_visibility()
 
 # Devuelve nombre legible de un item.
 func _slot_display_name(item_id: String) -> String:
@@ -810,17 +825,19 @@ func _release_nearby_pet() -> void:
 		if msg != "":
 			_show_message(msg)
 
-# Consume durabilidad de una herramienta.
+# Consume durabilidad de una herramienta (metadata del slot) y sincroniza por red.
 func _consume_tool_durability(item_id: String) -> void:
 	var max_dur := ItemDatabase.get_durability(item_id)
 	if max_dur <= 0:
 		return
-	if not tool_durability.has(item_id):
-		tool_durability[item_id] = max_dur
-	tool_durability[item_id] = int(tool_durability[item_id]) - 1
-	if int(tool_durability[item_id]) <= 0:
-		tool_durability.erase(item_id)
-		add_item(item_id, -1)
+	var idx := inv_system.find_item(item_id)
+	if idx == -1:
+		return
+	var before := inv_system.get_save_data()
+	var broke := inv_system.consume_durability(item_id, 1)
+	_broadcast_changed_slots(before)
+	_sync_legacy_inventory()
+	if broke:
 		_show_message("%s se rompió." % _slot_display_name(item_id))
 	_update_hud()
 
@@ -1030,19 +1047,44 @@ func _die() -> void:
 	is_dead = true
 	velocity = Vector3.ZERO
 	_show_message("Has muerto.")
+	_drop_all_inventory()
 	# Mostrar pantalla de GAME OVER.
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud != null and hud.has_method("show_game_over"):
 		hud.show_game_over()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+# Suelta los 36 slots como pickups con velocidad de lanzamiento.
+func _drop_all_inventory() -> void:
+	var pickup_scene: PackedScene = load("res://scenes/Pickup.tscn")
+	if pickup_scene == null:
+		return
+	for i in range(InventorySystem.SLOT_COUNT):
+		var s := inv_system.get_slot(i)
+		var id := String(s.get("item_id", ""))
+		var count := int(s.get("cantidad", 0))
+		if id == "" or count <= 0:
+			continue
+		var angle := randf() * TAU
+		var dir := Vector3(cos(angle), 0.0, sin(angle))
+		var pickup := pickup_scene.instantiate()
+		(pickup as Node3D).global_position = global_position + dir * randf_range(0.8, 2.2) + Vector3(0, 0.8, 0)
+		pickup.set("item_id", id)
+		pickup.set("amount", count)
+		pickup.set("metadata", (s.get("metadata", {}) as Dictionary).duplicate(true))
+		pickup.set("throw_velocity", dir * randf_range(2.0, 4.5) + Vector3(0, 4.0, 0))
+		get_tree().current_scene.add_child(pickup)
+	inv_system.clear()
+	_sync_legacy_inventory()
+	_update_hud()
+
 # Llamado por HUD (botón Reaparecer).
 func respawn_player() -> void:
 	# Al morir los items se sueltan al suelo; aqui solo limpiamos restos.
-	for key in inventory.keys():
-		inventory[key] = 0
-	for i in range(hotbar_slots.size()):
-		hotbar_slots[i] = ""
+	inv_system.clear()
+	tool_durability.clear()
+	fish_info.clear()
+	_sync_legacy_inventory()
 
 	# Restaura stats bǭsicos.
 	health = max_health
@@ -1060,59 +1102,81 @@ func respawn_player() -> void:
 	is_dead = false
 	_update_hud()
 
-func add_item(item_id: String, amount: int) -> void:
-	if not inventory.has(item_id):
-		inventory[item_id] = 0
-
-	var current := int(inventory[item_id])
-	var max_stack := 99
+# Anade/quita items en los 36 slots. Devuelve el sobrante que no cupo.
+# Cantidad negativa quita items (compatibilidad con crafteo/consumo existente).
+func add_item(item_id: String, amount: int, metadata: Dictionary = {}) -> int:
+	if item_id == "" or amount == 0:
+		return 0
+	var before := inv_system.get_save_data()
+	var sobrante := 0
+	var applied := 0
 	if amount > 0:
-		var space := max_stack - current
-		var to_add := mini(amount, maxi(space, 0))
-		if to_add <= 0:
-			_show_message("Stack lleno (máx %d): %s" % [max_stack, _slot_display_name(item_id)])
-			return
-		inventory[item_id] = current + to_add
-		_ensure_item_in_hotbar(item_id)
-		# Inicializar durabilidad si es herramienta nueva.
-		if not tool_durability.has(item_id):
-			var max_dur := ItemDatabase.get_durability(item_id)
-			if max_dur > 0:
-				tool_durability[item_id] = max_dur
-		if to_add < amount:
-			_show_message("Inventario lleno para %s (máx %d)." % [_slot_display_name(item_id), max_stack])
+		sobrante = inv_system.add_item(item_id, amount, metadata)
+		applied = amount - sobrante
+		if sobrante > 0:
+			_show_message("Inventario lleno para %s (sobraron %d)." % [_slot_display_name(item_id), sobrante])
 	else:
-		inventory[item_id] = maxi(current + amount, 0)
-		if int(inventory[item_id]) <= 0:
-			# Si se agotó, liberar slot del HUD.
-			_clear_item_from_hotbar_if_empty(item_id)
-			if tool_durability.has(item_id):
-				tool_durability.erase(item_id)
+		applied = inv_system.remove_item(item_id, -amount)
+	_broadcast_changed_slots(before, false)
+	_sync_legacy_inventory()
+	# Sincronizacion ENet: una sola llamada segun la operacion.
+	if multiplayer.has_multiplayer_peer() and is_local_player and is_multiplayer_authority():
+		if amount > 0 and applied > 0:
+			item_added.rpc(item_id, applied, metadata)
+		elif amount < 0 and applied > 0:
+			item_removed.rpc(item_id, applied)
+	_update_hud()
+	return sobrante
 
+# Sincroniza las vistas legacy (inventory, hotbar_slots, tool_durability) con inv_system.
+func _sync_legacy_inventory() -> void:
+	inventory.clear()
+	tool_durability.clear()
+	for i in range(InventorySystem.HOTBAR_SIZE):
+		hotbar_slots[i] = String(inv_system.get_slot(i).get("item_id", ""))
+	for s in inv_system.slots:
+		var id := String(s.get("item_id", ""))
+		var count := int(s.get("cantidad", 0))
+		if id == "" or count <= 0:
+			continue
+		inventory[id] = int(inventory.get(id, 0)) + count
+		var meta: Dictionary = s.get("metadata", {})
+		if meta.has("durabilidad") and not tool_durability.has(id):
+			tool_durability[id] = int(meta["durabilidad"])
+
+# Emite RPC slot_changed solo para los slots que cambiaron.
+func _broadcast_changed_slots(before: Array, do_rpc: bool = true) -> void:
+	if not do_rpc or not multiplayer.has_multiplayer_peer() or not is_local_player or not is_multiplayer_authority():
+		return
+	var after := inv_system.get_save_data()
+	for i in range(InventorySystem.SLOT_COUNT):
+		if i < before.size() and before[i] == after[i]:
+			continue
+		var s: Dictionary = after[i]
+		slot_changed.rpc(i, String(s.get("item_id", "")), int(s.get("cantidad", 0)), s.get("metadata", {}))
+
+# RPC ENet base para sincronizar inventario local/remoto.
+@rpc("authority", "call_remote", "reliable")
+func item_added(item_id: String, cantidad: int, metadata: Dictionary = {}) -> void:
+	inv_system.add_item(item_id, cantidad, metadata)
+	_sync_legacy_inventory()
 	_update_hud()
 
-# Asigna item a un slot vac?o si no est? ya en hotbar.
-func _ensure_item_in_hotbar(item_id: String) -> void:
-	if hotbar_slots.has(item_id):
-		return
-	for i in range(hotbar_slots.size()):
-		if String(hotbar_slots[i]) == "":
-			hotbar_slots[i] = item_id
-			return
-	# Si no hay espacio, se queda solo en inventario.
+@rpc("authority", "call_remote", "reliable")
+func item_removed(item_id: String, cantidad: int) -> void:
+	inv_system.remove_item(item_id, cantidad)
+	_sync_legacy_inventory()
+	_update_hud()
 
-# Quita item del hotbar si su cantidad es 0.
-func _clear_item_from_hotbar_if_empty(item_id: String) -> void:
-	if get_item_count(item_id) > 0:
-		return
-	for i in range(hotbar_slots.size()):
-		if String(hotbar_slots[i]) == item_id:
-			hotbar_slots[i] = ""
-			return
+@rpc("authority", "call_remote", "reliable")
+func slot_changed(index: int, item_id: String, cantidad: int, metadata: Dictionary) -> void:
+	inv_system.set_slot(index, {"item_id": item_id, "cantidad": cantidad, "metadata": metadata})
+	_sync_legacy_inventory()
+	_update_hud()
 
 # Devuelve la cantidad de un item.
 func get_item_count(item_id: String) -> int:
-	return int(inventory.get(item_id, 0))
+	return inv_system.count_item(item_id)
 
 # Actualiza el color de la mira si hay objetivo en rango.
 func _update_crosshair() -> void:
@@ -1166,100 +1230,87 @@ func _toggle_crafting_ui() -> void:
 		panel.refresh_recipes()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
 
-# Abre/cierra el inventario (B).
+# Abre/cierra el inventario (E / B).
 func _toggle_inventory() -> void:
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud == null or not hud.has_method("toggle_inventory"):
 		return
+	_bow_charging = false
 	_inventory_open = hud.toggle_inventory()
-	if hud.has_method("update_inventory"):
-		hud.update_inventory(inventory, hotbar_slots)
 	# Mostrar mouse al abrir inventario.
 	if _inventory_open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-# Equipa un item del inventario al HUD/hotbar.
+# Compatibilidad: mueve un item de la mochila al hotbar usando el sistema de 36 slots.
 func equip_item_to_hotbar(item_id: String) -> void:
-	if get_item_count(item_id) <= 0:
+	var src := inv_system.find_item(item_id)
+	if src == -1:
 		_show_message("No tienes ese item.")
 		return
-	# Si ya está en hotbar, solo seleccionarlo.
-	for i in range(hotbar_slots.size()):
-		if String(hotbar_slots[i]) == item_id:
-			selected_slot = i
-			_update_hud()
-			_show_message("%s ya estaba en el HUD." % _slot_display_name(item_id))
+	var before := inv_system.get_save_data()
+	var dst := -1
+	# Si ya esta en hotbar, seleccionarlo.
+	for i in range(InventorySystem.HOTBAR_SIZE):
+		if String(inv_system.get_slot(i).get("item_id", "")) == item_id:
+			_select_hotbar_slot(i)
 			return
-	# Usar slot seleccionado si está vacío, si no buscar vacío.
-	var target := selected_slot
-	if String(hotbar_slots[target]) != "":
-		var empty_idx := -1
-		for i in range(hotbar_slots.size()):
-			if String(hotbar_slots[i]) == "":
-				empty_idx = i
-				break
-		if empty_idx != -1:
-			target = empty_idx
-	# Asignar (si reemplaza, el item anterior queda en mochila/inventario).
-	hotbar_slots[target] = item_id
-	selected_slot = target
-	_update_hud()
-	_show_message("%s movido al HUD (slot %d)." % [_slot_display_name(item_id), target + 1])
+		if String(inv_system.get_slot(i).get("item_id", "")) == "":
+			if dst == -1:
+				dst = i
+	if dst == -1:
+		dst = selected_slot
+	inv_system.move_stack(src, dst)
+	_broadcast_changed_slots(before)
+	_sync_legacy_inventory()
+	_select_hotbar_slot(dst)
 
-# Quita un item del HUD/hotbar (queda en inventario/mochila).
+# Compatibilidad: saca un item del hotbar a la mochila.
 func unequip_item_from_hotbar(item_id: String) -> void:
-	var found := false
-	for i in range(hotbar_slots.size()):
-		if String(hotbar_slots[i]) == item_id:
-			hotbar_slots[i] = ""
-			found = true
-	if found:
-		_update_hud()
-		_show_message("%s quitado del HUD (sigue en mochila)." % _slot_display_name(item_id))
-	else:
-		_show_message("Ese item no está en el HUD.")
-
-# Equipa un item a un slot específico del hotbar (drag & drop).
-func equip_item_to_hotbar_slot(item_id: String, slot_index: int) -> void:
-	if get_item_count(item_id) <= 0:
+	var src := inv_system.find_item(item_id)
+	if src == -1 or src >= InventorySystem.HOTBAR_SIZE:
 		return
-	if slot_index < 0 or slot_index >= hotbar_slots.size():
+	var before := inv_system.get_save_data()
+	inv_system.quick_move(src)
+	_broadcast_changed_slots(before)
+	_sync_legacy_inventory()
+	_update_hud()
+
+# Compatibilidad: coloca item en un slot concreto del hotbar.
+func equip_item_to_hotbar_slot(item_id: String, slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= InventorySystem.HOTBAR_SIZE:
 		equip_item_to_hotbar(item_id)
 		return
-	# Si ya está en otro slot, quitarlo de ahí (swap/move simple).
-	for i in range(hotbar_slots.size()):
-		if i != slot_index and String(hotbar_slots[i]) == item_id:
-			hotbar_slots[i] = ""
-	hotbar_slots[slot_index] = item_id
-	selected_slot = slot_index
-	_update_hud()
+	var src := inv_system.find_item(item_id)
+	if src == -1:
+		return
+	var before := inv_system.get_save_data()
+	if src != slot_index:
+		inv_system.move_stack(src, slot_index)
+	_broadcast_changed_slots(before)
+	_sync_legacy_inventory()
+	_select_hotbar_slot(slot_index)
 
-# Mueve/swap entre slots del hotbar.
+# Compatibilidad: intercambia dos slots del hotbar.
 func move_hotbar_slot(from_idx: int, to_idx: int) -> void:
-	if from_idx < 0 or from_idx >= hotbar_slots.size():
+	if from_idx < 0 or from_idx >= InventorySystem.HOTBAR_SIZE or to_idx < 0 or to_idx >= InventorySystem.HOTBAR_SIZE:
 		return
-	if to_idx < 0 or to_idx >= hotbar_slots.size():
-		return
-	if from_idx == to_idx:
-		return
-	var tmp = hotbar_slots[to_idx]
-	hotbar_slots[to_idx] = hotbar_slots[from_idx]
-	hotbar_slots[from_idx] = tmp
-	selected_slot = to_idx
-	_update_hud()
+	var before := inv_system.get_save_data()
+	inv_system.swap_slots(from_idx, to_idx)
+	_broadcast_changed_slots(before)
+	_sync_legacy_inventory()
+	_select_hotbar_slot(to_idx)
 
-# Quita un slot del hotbar por índice.
+# Compatibilidad: vacia un slot del hotbar moviendolo a la mochila.
 func unequip_hotbar_slot(slot_index: int) -> void:
-	if slot_index < 0 or slot_index >= hotbar_slots.size():
+	if slot_index < 0 or slot_index >= InventorySystem.HOTBAR_SIZE:
 		return
-	var item_id := String(hotbar_slots[slot_index])
-	if item_id == "":
-		return
-	hotbar_slots[slot_index] = ""
+	var before := inv_system.get_save_data()
+	inv_system.quick_move(slot_index)
+	_broadcast_changed_slots(before)
+	_sync_legacy_inventory()
 	_update_hud()
-	_show_message("%s quitado del HUD (sigue en mochila)." % _slot_display_name(item_id))
 
 func _update_hud() -> void:
 	_update_held_rod_visibility()
@@ -1275,49 +1326,64 @@ func _update_hud() -> void:
 	if hud.has_method("update_info"):
 		hud.update_info("")
 
-# Suelta 1 unidad de un item al suelo.
+# Suelta unidades de un item al suelo conservando su metadata.
 func drop_item(item_id: String, amount: int = 1) -> void:
 	if item_id == "" or amount <= 0:
 		return
-	if get_item_count(item_id) <= 0:
+	var idx := inv_system.find_item(item_id)
+	if idx == -1:
 		return
-	var to_drop := mini(amount, get_item_count(item_id))
-	# Quitar del inventario.
-	add_item(item_id, -to_drop)
-	# Si se agotó, limpiar slot de hotbar.
-	if get_item_count(item_id) <= 0:
-		for i in range(hotbar_slots.size()):
-			if String(hotbar_slots[i]) == item_id:
-				hotbar_slots[i] = ""
+	drop_from_slot(idx, amount)
+
+# Suelta unidades de un slot concreto como Pickup con velocidad hacia adelante.
+func drop_from_slot(index: int, amount: int = 1) -> void:
+	if index < 0 or index >= InventorySystem.SLOT_COUNT or amount <= 0:
+		return
+	var s := inv_system.get_slot(index)
+	var id := String(s.get("item_id", ""))
+	if id == "":
+		return
+	var to_drop := mini(amount, int(s.get("cantidad", 0)))
+	if to_drop <= 0:
+		return
+	var before := inv_system.get_save_data()
+	var taken := inv_system.remove_from_slot(index, to_drop)
+	_broadcast_changed_slots(before)
+	_sync_legacy_inventory()
 	_update_hud()
 
-	# Crear pickup en el suelo frente al jugador.
+	_spawn_thrown_pickup(taken)
+	_show_message("Soltaste %s x%d" % [_slot_display_name(id), to_drop])
+
+# Crea un Pickup lanzado hacia adelante.
+func _spawn_thrown_pickup(stack: Dictionary) -> void:
 	var pickup_scene: PackedScene = load("res://scenes/Pickup.tscn")
 	if pickup_scene == null:
 		return
-	var pickup := pickup_scene.instantiate()
 	var forward := -global_transform.basis.z
 	forward.y = 0
 	if forward.length() < 0.01:
 		forward = Vector3.FORWARD
 	forward = forward.normalized()
-	pickup.global_position = global_position + forward * 1.2 + Vector3(0, 0.5, 0)
-	if "item_id" in pickup:
-		pickup.item_id = item_id
-	if "amount" in pickup:
-		pickup.amount = to_drop
+	var pickup := pickup_scene.instantiate()
+	(pickup as Node3D).global_position = global_position + forward * 1.2 + Vector3(0, 0.6, 0)
+	pickup.set("item_id", String(stack.get("item_id", "")))
+	pickup.set("amount", int(stack.get("cantidad", 1)))
+	pickup.set("metadata", (stack.get("metadata", {}) as Dictionary).duplicate(true))
+	pickup.set("throw_velocity", forward * 6.0 + Vector3(0, 3.5, 0))
 	get_tree().current_scene.add_child(pickup)
-	_show_message("Soltaste %s x%d" % [_slot_display_name(item_id), to_drop])
 
-# Suelta el item seleccionado (HUD) o el que está bajo el mouse en inventario.
+# Suelta el item bajo el raton en inventario o el seleccionado en el hotbar.
 func drop_selected_or_hovered() -> void:
 	var hud := get_tree().get_first_node_in_group("hud")
-	var hovered := ""
 	if hud != null and hud.has_method("get_hovered_inventory_item"):
-		hovered = String(hud.get_hovered_inventory_item())
-	if hovered != "":
-		drop_item(hovered, 1)
-		return
+		var hovered_id := String(hud.get_hovered_inventory_item())
+		var ui = hud.get("inventory_ui")
+		if hovered_id != "" and ui != null:
+			var hovered_idx := int(ui.get("hovered_slot"))
+			if hovered_idx >= 0:
+				drop_from_slot(hovered_idx, 1)
+				return
 	var item_id := String(hotbar_slots[selected_slot])
 	if item_id != "":
 		drop_item(item_id, 1)

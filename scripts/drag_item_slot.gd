@@ -1,61 +1,75 @@
+class_name DragItemSlot
 extends PanelContainer
-# Slot/row draggable para mover items entre HUD (hotbar) e inventario.
+# Slot arrastrable/soltable del inventario estilo Minecraft (0-8 hotbar, 9-35 mochila).
+# La logica de clic/dibujo vive en item_slot.gd (extiende este script).
 
-@export var source_type: String = "" # "hotbar" o "inventory"
-@export var item_id: String = ""
 @export var slot_index: int = -1
+# Compatibilidad con codigo antiguo que asignaba estas propiedades.
+@export var source_type: String = ""
+@export var item_id: String = ""
+
+var ui_ref: Control = null
+
+func setup(index: int, ui: Control) -> void:
+	slot_index = index
+	ui_ref = ui
+	source_type = "hotbar" if index < InventorySystem.HOTBAR_SIZE else "inventory"
+
+func _get_inventory() -> InventorySystem:
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and "inv_system" in player:
+		return player.inv_system as InventorySystem
+	return null
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
-	if item_id == "":
+	var inv := _get_inventory()
+	if inv == null or slot_index < 0 or slot_index >= InventorySystem.SLOT_COUNT:
 		return null
-	var preview := Label.new()
-	preview.text = item_id
-	preview.modulate = Color(1, 1, 1, 0.9)
+	var s := inv.get_slot(slot_index)
+	var id := String(s.get("item_id", ""))
+	if id == "":
+		return null
+	var preview := PanelContainer.new()
+	preview.custom_minimum_size = Vector2(56, 32)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.25, 0.25, 0.3, 0.9)
+	sb.border_width_left = 2
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = Color(1.0, 0.9, 0.3, 1.0)
+	preview.add_theme_stylebox_override("panel", sb)
+	var lbl := Label.new()
+	lbl.text = "%s x%d" % [ItemDatabase.get_item_name(id), int(s.get("cantidad", 1))]
+	lbl.add_theme_font_size_override("font_size", 10)
+	preview.add_child(lbl)
 	set_drag_preview(preview)
 	return {
-		"type": "item_move",
-		"source_type": source_type,
-		"item_id": item_id,
+		"type": "item_slot",
 		"slot_index": slot_index,
+		"item_id": id,
+		"cantidad": int(s.get("cantidad", 0)),
+		"metadata": (s.get("metadata", {}) as Dictionary).duplicate(true),
 	}
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-	return typeof(data) == TYPE_DICTIONARY and String(data.get("type", "")) == "item_move"
+	return typeof(data) == TYPE_DICTIONARY \
+		and String(data.get("type", "")) == "item_slot" \
+		and slot_index >= 0 and slot_index < InventorySystem.SLOT_COUNT \
+		and int(data.get("slot_index", -1)) != slot_index
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		return
-	var player := get_tree().get_first_node_in_group("player")
-	if player == null:
+	var from_idx := int(data.get("slot_index", -1))
+	if from_idx < 0 or from_idx == slot_index:
 		return
-	var src := String(data.get("source_type", ""))
-	var dragged_item := String(data.get("item_id", ""))
-	var src_slot := int(data.get("slot_index", -1))
-	if dragged_item == "":
-		return
-
-	# Soltar sobre slot de hotbar.
-	if source_type == "hotbar":
-		if src == "inventory":
-			# Inventario -> hotbar (slot destino = este).
-			if player.has_method("equip_item_to_hotbar_slot"):
-				player.equip_item_to_hotbar_slot(dragged_item, slot_index)
-		elif src == "hotbar":
-			# Mover/swap dentro del hotbar.
-			if player.has_method("move_hotbar_slot"):
-				player.move_hotbar_slot(src_slot, slot_index)
-	elif source_type == "inventory":
-		if src == "hotbar":
-			# Hotbar -> inventario (quitar del HUD).
-			if player.has_method("unequip_hotbar_slot"):
-				player.unequip_hotbar_slot(src_slot)
-		elif src == "inventory":
-			# Dentro inventario no hace falta reorder.
-			pass
-
-	# Refrescar UI.
-	var hud := get_tree().get_first_node_in_group("hud")
-	if hud != null and hud.has_method("_refresh_inventory_from_player"):
-		hud._refresh_inventory_from_player()
-	if player.has_method("_update_hud"):
-		player._update_hud()
+	if ui_ref != null and ui_ref.has_method("handle_drop"):
+		ui_ref.handle_drop(from_idx, slot_index)
+	else:
+		var inv := _get_inventory()
+		if inv != null:
+			inv.move_stack(from_idx, slot_index)
+			var hud := get_tree().get_first_node_in_group("hud")
+			if hud != null and hud.has_method("_refresh_inventory_from_player"):
+				hud._refresh_inventory_from_player()

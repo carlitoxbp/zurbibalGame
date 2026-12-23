@@ -25,7 +25,7 @@ func _exit_tree() -> void:
 # Guarda el estado de mascotas y jugador.
 func save_game() -> void:
 	var data: Dictionary = {
-		"version": 1,
+		"version": 2,
 		"pets": [],
 		"player": {},
 		"villages": [],
@@ -43,12 +43,15 @@ func save_game() -> void:
 	if vg != null and vg.has_method("get_save_data"):
 		data["villages"] = vg.get_save_data()
 
-	# Guardar jugador (posición e inventario básico).
+	# Guardar jugador (posición, 36 slots exactos y vista legacy).
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null:
 		var inv: Dictionary = {}
 		if "inventory" in player:
 			inv = (player.inventory as Dictionary).duplicate()
+		var slots_data: Array = []
+		if "inv_system" in player and player.inv_system != null:
+			slots_data = player.inv_system.get_save_data()
 		data["player"] = {
 			"pos_x": player.global_position.x,
 			"pos_y": player.global_position.y,
@@ -57,6 +60,8 @@ func save_game() -> void:
 			"hunger": float(player.get("hunger")) if "hunger" in player else 100.0,
 			"stamina": float(player.get("stamina")) if "stamina" in player else 100.0,
 			"inventory": inv,
+			"slots": slots_data,
+			"selected_slot": int(player.get("selected_slot")) if "selected_slot" in player else 0,
 		}
 
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -130,10 +135,21 @@ func _apply_player_save(p: Dictionary, retry: int = 0) -> void:
 		player.hunger = float(p.get("hunger", 100.0))
 	if "stamina" in player:
 		player.stamina = float(p.get("stamina", 100.0))
-	if "inventory" in player and typeof(p.get("inventory")) == TYPE_DICTIONARY:
+	# Restaurar 36 slots exactos (item_id, cantidad y metadata/durabilidad).
+	if "inv_system" in player and player.inv_system != null:
+		if p.has("slots") and typeof(p["slots"]) == TYPE_ARRAY and (p["slots"] as Array).size() == InventorySystem.SLOT_COUNT:
+			player.inv_system.load_from_save_data(p["slots"])
+		elif typeof(p.get("inventory")) == TYPE_DICTIONARY:
+			# Compatibilidad con guardados anteriores (dict id -> cantidad).
+			player.inv_system.load_from_save_data(p["inventory"])
+		if player.has_method("_sync_legacy_inventory"):
+			player._sync_legacy_inventory()
+	elif "inventory" in player and typeof(p.get("inventory")) == TYPE_DICTIONARY:
 		var inv: Dictionary = p.get("inventory")
 		for k in inv.keys():
 			player.inventory[String(k)] = clampi(int(inv[k]), 0, 99)
+	if "selected_slot" in player:
+		player.selected_slot = clampi(int(p.get("selected_slot", 0)), 0, 8)
 	if player.has_method("_update_hud"):
 		player._update_hud()
 
