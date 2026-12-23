@@ -34,6 +34,13 @@ var _net_timer: float = 0.0
 var _clock_label: Label = null
 var _clock_timer: float = 0.0
 var _help_panel: PanelContainer = null
+var _pause_options_button: Button = null
+var _pause_options_panel: PanelContainer = null
+var _pause_tree_option: OptionButton = null
+var _pause_mob_option: OptionButton = null
+var _pause_res_option: OptionButton = null
+var _pause_fullscreen_check: CheckBox = null
+var _pause_chunk_option: OptionButton = null
 
 # Consola/chat de comandos.
 var _console_panel: PanelContainer = null
@@ -405,6 +412,7 @@ func _ready() -> void:
 		pause_menu_button.pressed.connect(_on_pause_menu_pressed)
 	if pause_quit_button != null:
 		pause_quit_button.pressed.connect(_on_pause_quit_pressed)
+	_setup_pause_options()
 	# Game Over.
 	if game_over_panel != null:
 		game_over_panel.visible = false
@@ -477,6 +485,132 @@ func _on_respawn_pressed() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # Pausa.
+
+func _setup_pause_options() -> void:
+	if pause_panel == null:
+		return
+	var vbox := pause_panel.get_node_or_null("PauseVBox")
+	if vbox == null:
+		return
+	_pause_options_button = Button.new()
+	_pause_options_button.text = "Opciones"
+	_pause_options_button.pressed.connect(_on_pause_options_pressed)
+	# Insert before quit button if possible.
+	var quit_idx := vbox.get_child_count()
+	if pause_quit_button != null:
+		quit_idx = pause_quit_button.get_index()
+	vbox.add_child(_pause_options_button)
+	vbox.move_child(_pause_options_button, quit_idx)
+
+	_pause_options_panel = PanelContainer.new()
+	_pause_options_panel.name = "PauseOptionsPanel"
+	_pause_options_panel.visible = false
+	vbox.add_child(_pause_options_panel)
+
+	var ov := VBoxContainer.new()
+	_pause_options_panel.add_child(ov)
+
+	var t := Label.new()
+	t.text = "Opciones"
+	ov.add_child(t)
+
+	ov.add_child(_mk_pause_label("Resolucion"))
+	_pause_res_option = OptionButton.new()
+	_pause_res_option.add_item("960 x 540")
+	_pause_res_option.add_item("1280 x 720")
+	_pause_res_option.add_item("1600 x 900")
+	_pause_res_option.add_item("1920 x 1080")
+	ov.add_child(_pause_res_option)
+
+	_pause_fullscreen_check = CheckBox.new()
+	_pause_fullscreen_check.text = "Pantalla completa"
+	ov.add_child(_pause_fullscreen_check)
+
+	ov.add_child(_mk_pause_label("Distancia de chunks"))
+	_pause_chunk_option = OptionButton.new()
+	for v in [4, 6, 8, 10, 12, 16]:
+		_pause_chunk_option.add_item(str(v))
+	ov.add_child(_pause_chunk_option)
+
+	ov.add_child(_mk_pause_label("Densidad de arboles"))
+	_pause_tree_option = OptionButton.new()
+	_pause_tree_option.add_item("Baja")
+	_pause_tree_option.add_item("Normal")
+	_pause_tree_option.add_item("Alta")
+	ov.add_child(_pause_tree_option)
+
+	ov.add_child(_mk_pause_label("Cantidad de animales/monstruos"))
+	_pause_mob_option = OptionButton.new()
+	_pause_mob_option.add_item("Baja")
+	_pause_mob_option.add_item("Normal")
+	_pause_mob_option.add_item("Alta")
+	ov.add_child(_pause_mob_option)
+
+	var apply_btn := Button.new()
+	apply_btn.text = "Aplicar"
+	apply_btn.pressed.connect(_apply_pause_options)
+	ov.add_child(apply_btn)
+
+	_sync_pause_options_ui()
+
+func _mk_pause_label(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	return l
+
+func _sync_pause_options_ui() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	if _pause_tree_option != null:
+		_pause_tree_option.selected = clampi(int(gs.tree_density), 0, 2)
+	if _pause_mob_option != null:
+		_pause_mob_option.selected = clampi(int(gs.spawn_density), 0, 2)
+	if _pause_chunk_option != null:
+		var idx := 1
+		var vals := [4,6,8,10,12,16]
+		for i in range(vals.size()):
+			if int(gs.chunk_render_radius) == vals[i]:
+				idx = i
+				break
+		_pause_chunk_option.selected = idx
+	if _pause_fullscreen_check != null:
+		_pause_fullscreen_check.button_pressed = bool(gs.fullscreen)
+	if _pause_res_option != null:
+		var res_idx := 0
+		var sizes := [Vector2i(960,540), Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080)]
+		for i in range(sizes.size()):
+			if sizes[i] == Vector2i(int(gs.resolution.x), int(gs.resolution.y)):
+				res_idx = i
+				break
+		_pause_res_option.selected = res_idx
+
+func _on_pause_options_pressed() -> void:
+	if _pause_options_panel == null:
+		return
+	_pause_options_panel.visible = not _pause_options_panel.visible
+	if _pause_options_panel.visible:
+		_sync_pause_options_ui()
+
+func _apply_pause_options() -> void:
+	var gs := get_node_or_null("/root/GameSettings")
+	if gs == null:
+		return
+	var sizes := [Vector2i(960,540), Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080)]
+	var chunks := [4,6,8,10,12,16]
+	if _pause_res_option != null:
+		gs.resolution = sizes[clampi(_pause_res_option.selected, 0, sizes.size()-1)]
+	if _pause_fullscreen_check != null:
+		gs.fullscreen = _pause_fullscreen_check.button_pressed
+	if _pause_chunk_option != null:
+		gs.chunk_render_radius = int(chunks[clampi(_pause_chunk_option.selected, 0, chunks.size()-1)])
+	if _pause_tree_option != null:
+		gs.tree_density = _pause_tree_option.selected
+	if _pause_mob_option != null:
+		gs.spawn_density = _pause_mob_option.selected
+	gs.apply_all()
+	gs.save_settings()
+	show_message("Opciones aplicadas.")
 func toggle_pause_menu() -> bool:
 	if pause_panel == null:
 		return false
