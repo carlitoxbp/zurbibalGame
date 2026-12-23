@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 	_spawn_aquatic_batch(player, gen)
 
 func _spawn_aquatic_batch(player: Node3D, gen: WorldGenerator) -> void:
-	# Contar acuáticos actuales.
+	# Contar acuaticos actuales.
 	var aquatic_count := 0
 	for a in get_tree().get_nodes_in_group("animal"):
 		if a == null or not is_instance_valid(a):
@@ -77,23 +77,29 @@ func _spawn_aquatic_batch(player: Node3D, gen: WorldGenerator) -> void:
 		return
 
 	var spawned := 0
-	for i in range(18):
+	for i in range(28):
 		if aquatic_count + spawned >= max_aquatic:
 			break
 		var angle := randf() * TAU
-		var dist := randf_range(8.0, 55.0)
+		var dist := randf_range(6.0, 55.0)
 		var wx := int(floor(player.global_position.x + cos(angle) * dist))
 		var wz := int(floor(player.global_position.z + sin(angle) * dist))
 		var biome: int = gen.get_biome(wx, wz)
 		var surface_y: int = gen.get_height(wx, wz)
-		if biome != WorldGenerator.Biome.OCEANO and surface_y >= WorldGenerator.SEA_LEVEL - 1:
+		# Permitir oceano/playa o zonas con agua (terreno por debajo del nivel del mar).
+		var is_water_spot := biome == WorldGenerator.Biome.OCEANO or biome == WorldGenerator.Biome.PLAYA or surface_y <= WorldGenerator.SEA_LEVEL
+		if not is_water_spot:
+			continue
+		# Necesita agua real suficiente para nadar.
+		if surface_y > WorldGenerator.SEA_LEVEL:
 			continue
 
 		var animal_type := _pick_animal_for_biome(WorldGenerator.Biome.OCEANO, surface_y)
 		if animal_type == "":
 			continue
 		# Evitar amontonar.
-		var pos := Vector3(float(wx) + 0.5, float(WorldGenerator.SEA_LEVEL - 2), float(wz) + 0.5)
+		var water_y := float(WorldGenerator.SEA_LEVEL - 2)
+		var pos := Vector3(float(wx) + 0.5, water_y, float(wz) + 0.5)
 		var too_close := false
 		for a in get_tree().get_nodes_in_group("animal"):
 			if a is Node3D and a.global_position.distance_to(pos) < 3.0:
