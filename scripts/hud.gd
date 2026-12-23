@@ -502,13 +502,29 @@ func _setup_pause_options() -> void:
 	vbox.add_child(_pause_options_button)
 	vbox.move_child(_pause_options_button, quit_idx)
 
+	# Overlay oscuro a pantalla completa para opciones.
 	_pause_options_panel = PanelContainer.new()
 	_pause_options_panel.name = "PauseOptionsPanel"
 	_pause_options_panel.visible = false
-	vbox.add_child(_pause_options_panel)
+	_pause_options_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_options_panel.offset_left = 0
+	_pause_options_panel.offset_top = 0
+	_pause_options_panel.offset_right = 0
+	_pause_options_panel.offset_bottom = 0
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.0, 0.0, 0.0, 0.82)
+	_pause_options_panel.add_theme_stylebox_override("panel", bg)
+	add_child(_pause_options_panel)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_options_panel.add_child(center)
+
+	var inner := PanelContainer.new()
+	center.add_child(inner)
 
 	var ov := VBoxContainer.new()
-	_pause_options_panel.add_child(ov)
+	inner.add_child(ov)
 
 	var t := Label.new()
 	t.text = "Opciones"
@@ -557,6 +573,14 @@ func _setup_pause_options() -> void:
 	apply_btn.text = "Aplicar"
 	apply_btn.pressed.connect(_apply_pause_options)
 	ov.add_child(apply_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Cerrar"
+	close_btn.pressed.connect(func():
+		if _pause_options_panel != null:
+			_pause_options_panel.visible = false
+	)
+	ov.add_child(close_btn)
 
 	_sync_pause_options_ui()
 
@@ -615,6 +639,8 @@ func toggle_pause_menu() -> bool:
 	if pause_panel == null:
 		return false
 	pause_panel.visible = not pause_panel.visible
+	if not pause_panel.visible and _pause_options_panel != null:
+		_pause_options_panel.visible = false
 	return pause_panel.visible
 
 func is_pause_open() -> bool:
@@ -623,6 +649,8 @@ func is_pause_open() -> bool:
 func _on_pause_resume_pressed() -> void:
 	if pause_panel != null:
 		pause_panel.visible = false
+	if _pause_options_panel != null:
+		_pause_options_panel.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _on_pause_menu_pressed() -> void:
