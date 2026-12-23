@@ -319,9 +319,10 @@ func _ensure_bow() -> void:
 	_bow_node = scene.instantiate() as Node3D
 	_bow_node.name = "NPCBow"
 	add_child(_bow_node)
-	_bow_node.position = Vector3(0.35, 1.1, -0.35)
+	# Posicion tipo "en mano" y tamano moderado.
+	_bow_node.position = Vector3(0.28, 1.05, -0.35)
 	_bow_node.rotation_degrees = Vector3(0, 90, 0)
-	_bow_node.scale = Vector3(0.8, 0.8, 0.8)
+	_bow_node.scale = Vector3(0.35, 0.35, 0.35)
 	_bow_node.visible = false
 
 func _set_bow_visible(v: bool) -> void:
