@@ -98,6 +98,8 @@ var fish_info: Dictionary = {}
 var _spawned: bool = false
 # Invulnerabilidad breve tras recibir daño.
 var _hurt_timer: float = 0.0
+# Cooldown para la animación de recibir daño.
+var _hurt_anim_timer: float = 0.0
 
 # Durabilidad de herramientas (item_id -> durabilidad restante).
 var tool_durability: Dictionary = {}
@@ -1069,6 +1071,10 @@ func apply_damage(amount: float) -> void:
 		return
 	health = maxf(health - amount, 0.0)
 	_hurt_timer = 0.25
+	# Animación de recibir daño (con cooldown para no repetir).
+	if _hurt_anim_timer <= 0.0:
+		_hurt_anim_timer = 0.4
+		_play_player_anim(["Hurt", "Hurt", "Damage", "Hurt"])
 	_update_hud()
 	if health <= 0.0:
 		_die()
