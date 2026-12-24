@@ -2,6 +2,8 @@ class_name DragItemSlot
 extends PanelContainer
 # Slot arrastrable/soltable del inventario estilo Minecraft (0-8 hotbar, 9-35 mochila).
 # La logica de clic/dibujo vive en item_slot.gd (extiende este script).
+# Carga directa para no depender de la caché global de class_name del editor.
+const INV = preload("res://scripts/inventory_system.gd")
 
 @export var slot_index: int = -1
 # Compatibilidad con codigo antiguo que asignaba estas propiedades.
@@ -13,17 +15,17 @@ var ui_ref: Control = null
 func setup(index: int, ui: Control) -> void:
 	slot_index = index
 	ui_ref = ui
-	source_type = "hotbar" if index < InventorySystem.HOTBAR_SIZE else "inventory"
+	source_type = "hotbar" if index < INV.HOTBAR_SIZE else "inventory"
 
-func _get_inventory() -> InventorySystem:
+func _get_inventory() -> INV:
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null and "inv_system" in player:
-		return player.inv_system as InventorySystem
+		return player.inv_system
 	return null
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	var inv := _get_inventory()
-	if inv == null or slot_index < 0 or slot_index >= InventorySystem.SLOT_COUNT:
+	if inv == null or slot_index < 0 or slot_index >= INV.SLOT_COUNT:
 		return null
 	var s := inv.get_slot(slot_index)
 	var id := String(s.get("item_id", ""))
@@ -55,7 +57,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	return typeof(data) == TYPE_DICTIONARY \
 		and String(data.get("type", "")) == "item_slot" \
-		and slot_index >= 0 and slot_index < InventorySystem.SLOT_COUNT \
+		and slot_index >= 0 and slot_index < INV.SLOT_COUNT \
 		and int(data.get("slot_index", -1)) != slot_index
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:

@@ -1,5 +1,5 @@
 class_name ItemSlot
-extends DragItemSlot
+extends "res://scripts/drag_item_slot.gd"
 # Slot visual estilo Minecraft: icono TextureRect, cantidad, barra de durabilidad,
 # resaltado al pasar el raton y gestion de clics izq/der/shift/doble clic.
 
@@ -16,7 +16,7 @@ var _selected: bool = false
 
 func setup(index: int, ui: Control) -> void:
 	super.setup(index, ui)
-	custom_minimum_size = Vector2(64, 64) if index < InventorySystem.HOTBAR_SIZE else Vector2(56, 56)
+	custom_minimum_size = Vector2(64, 64) if index < INV.HOTBAR_SIZE else Vector2(56, 56)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
@@ -100,7 +100,7 @@ func render(data: Dictionary, is_selected: bool = false) -> void:
 	_last_sig = sig
 	item_id = id
 	_selected = is_selected
-	source_type = "hotbar" if slot_index < InventorySystem.HOTBAR_SIZE else "inventory"
+	source_type = "hotbar" if slot_index < INV.HOTBAR_SIZE else "inventory"
 
 	var has_item := id != "" and count > 0
 	if has_item:

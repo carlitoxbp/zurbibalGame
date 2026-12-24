@@ -52,7 +52,8 @@ var _hovered_inventory_item: String = ""
 # Inventario (UI estilo Minecraft gestionada por InventoryUI).
 @onready var inventory_panel: PanelContainer = $InventoryPanel
 @onready var inventory_list: VBoxContainer = $InventoryPanel/InventoryVBox/InventoryScroll/InventoryList
-var inventory_ui: InventoryUI = null
+var inventory_ui = null
+const INVENTORY_UI_SCRIPT = preload("res://scripts/inventory_ui.gd")
 
 
 func _update_clock_label() -> void:
@@ -421,7 +422,7 @@ func _ready() -> void:
 	if game_over_menu_button != null:
 		game_over_menu_button.pressed.connect(_on_pause_menu_pressed)
 	# UI de inventario estilo Minecraft (36 slots + cursor flotante).
-	inventory_ui = InventoryUI.new()
+	inventory_ui = INVENTORY_UI_SCRIPT.new()
 	inventory_ui.name = "InventoryUI"
 	add_child(inventory_ui)
 	inventory_ui.setup($HotbarPanel, hotbar_hbox, inventory_panel, $InventoryPanel/InventoryVBox)

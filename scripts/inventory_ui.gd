@@ -6,13 +6,16 @@ extends Control
 
 const PICKUP_SCENE := "res://scenes/Pickup.tscn"
 const ICON_BASE := "res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/"
+# Carga directa para no depender de la caché global de class_name del editor.
+const INV = preload("res://scripts/inventory_system.gd")
+const ITEM_SLOT_SCRIPT = preload("res://scripts/item_slot.gd")
 
 var _hotbar_panel: PanelContainer = null
 var _panel: PanelContainer = null
 var _vbox: VBoxContainer = null
 var _grid: GridContainer = null
-var _hotbar_slots: Array[ItemSlot] = []
-var _inventory_slots: Array[ItemSlot] = []
+var _hotbar_slots: Array = []
+var _inventory_slots: Array = []
 var _cursor_panel: PanelContainer = null
 var _cursor_icon: TextureRect = null
 var _cursor_count: Label = null
@@ -36,8 +39,8 @@ func setup(hotbar_panel: PanelContainer, hotbar_hbox: HBoxContainer, inventory_p
 	for child in hotbar_hbox.get_children():
 		child.queue_free()
 	_hotbar_slots.clear()
-	for i in range(InventorySystem.HOTBAR_SIZE):
-		var slot := ItemSlot.new()
+	for i in range(INV.HOTBAR_SIZE):
+		var slot := ITEM_SLOT_SCRIPT.new()
 		slot.setup(i, self)
 		hotbar_hbox.add_child(slot)
 		_hotbar_slots.append(slot)
@@ -58,9 +61,9 @@ func setup(hotbar_panel: PanelContainer, hotbar_hbox: HBoxContainer, inventory_p
 	_vbox.add_child(_grid)
 
 	_inventory_slots.clear()
-	for i in range(InventorySystem.SLOT_COUNT - InventorySystem.HOTBAR_SIZE):
-		var slot := ItemSlot.new()
-		slot.setup(InventorySystem.HOTBAR_SIZE + i, self)
+	for i in range(INV.SLOT_COUNT - INV.HOTBAR_SIZE):
+		var slot := ITEM_SLOT_SCRIPT.new()
+		slot.setup(INV.HOTBAR_SIZE + i, self)
 		_grid.add_child(slot)
 		_inventory_slots.append(slot)
 
@@ -117,10 +120,10 @@ func _process(_delta: float) -> void:
 func _get_player() -> Node:
 	return get_tree().get_first_node_in_group("player")
 
-func _get_inventory() -> InventorySystem:
+func _get_inventory() -> INV:
 	var player := _get_player()
 	if player != null and "inv_system" in player:
-		return player.inv_system as InventorySystem
+		return player.inv_system
 	return null
 
 func is_open() -> bool:
@@ -160,7 +163,7 @@ func refresh() -> void:
 	for i in range(_hotbar_slots.size()):
 		_hotbar_slots[i].render(inv.get_slot(i), i == selected)
 	for i in range(_inventory_slots.size()):
-		_inventory_slots[i].render(inv.get_slot(InventorySystem.HOTBAR_SIZE + i), false)
+		_inventory_slots[i].render(inv.get_slot(INV.HOTBAR_SIZE + i), false)
 	_refresh_cursor_visual()
 
 func refresh_hotbar(selected_index: int) -> void:
@@ -197,7 +200,7 @@ func _end_change(before: Array) -> void:
 		return
 	var after := inv.get_save_data()
 	if multiplayer.has_multiplayer_peer() and player.has_method("slot_changed") and player.is_multiplayer_authority():
-		for i in range(InventorySystem.SLOT_COUNT):
+		for i in range(INV.SLOT_COUNT):
 			if i < before.size() and before[i] == after[i]:
 				continue
 			var s: Dictionary = after[i]
@@ -211,7 +214,7 @@ func _end_change(before: Array) -> void:
 # Clic en un slot (llamado por ItemSlot).
 func handle_slot_click(index: int, button: int, shift_pressed: bool, double_click: bool) -> void:
 	var inv := _get_inventory()
-	if inv == null or index < 0 or index >= InventorySystem.SLOT_COUNT:
+	if inv == null or index < 0 or index >= INV.SLOT_COUNT:
 		return
 	var before := _begin_change()
 
@@ -291,7 +294,7 @@ func _collect_all_of(item_id: String, metadata: Dictionary) -> void:
 		return
 	var max_stack := inv.get_max_stack(item_id)
 	var gathered := 0
-	for i in range(InventorySystem.SLOT_COUNT):
+	for i in range(INV.SLOT_COUNT):
 		if gathered >= max_stack:
 			break
 		var s := inv.get_slot(i)

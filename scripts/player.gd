@@ -17,7 +17,9 @@ const BOW_MAX_CHARGE: float = 1.2
 # Inventario estilo Minecraft (36 slots: 0-8 hotbar, 9-35 mochila).
 signal item_selected(index: int, item_id: String)
 @export var pause_movement_when_inventory_open: bool = false
-var inv_system: InventorySystem = InventorySystem.new()
+# Carga directa para no depender de la caché global de class_name del editor.
+const INV = preload("res://scripts/inventory_system.gd")
+var inv_system = INV.new()
 
 # Controlador de jugador en primera persona + supervivencia básica.
 # Maneja movimiento, cámara, stats (vida/hambre/stamina), inventario simple,
@@ -340,9 +342,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Selecci?n de hotbar con rueda del rat?n (opcional a teclas num?ricas).
 	if event is InputEventMouseButton and event.pressed and not _inventory_open:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_select_hotbar_slot((selected_slot - 1 + InventorySystem.HOTBAR_SIZE) % InventorySystem.HOTBAR_SIZE)
+			_select_hotbar_slot((selected_slot - 1 + INV.HOTBAR_SIZE) % INV.HOTBAR_SIZE)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_select_hotbar_slot((selected_slot + 1) % InventorySystem.HOTBAR_SIZE)
+			_select_hotbar_slot((selected_slot + 1) % INV.HOTBAR_SIZE)
 	# Rotación de cámara con movimiento del ratón.
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Rotación horizontal del cuerpo del jugador.
@@ -619,7 +621,7 @@ func _update_survival(delta: float, is_running: bool) -> void:
 
 # Gestiona selección de hotbar por teclas 1-9.
 func _handle_hotbar_input() -> void:
-	for i in range(InventorySystem.HOTBAR_SIZE):
+	for i in range(INV.HOTBAR_SIZE):
 		var action_name := "hotbar_%d" % (i + 1)
 		if Input.is_action_just_pressed(action_name):
 			_select_hotbar_slot(i)
@@ -627,7 +629,7 @@ func _handle_hotbar_input() -> void:
 
 # Selecciona un slot del hotbar y notifica a la UI/modelos en mano.
 func _select_hotbar_slot(index: int) -> void:
-	selected_slot = clampi(index, 0, InventorySystem.HOTBAR_SIZE - 1)
+	selected_slot = clampi(index, 0, INV.HOTBAR_SIZE - 1)
 	_bow_charging = false
 	_bow_charge_time = 0.0
 	_reset_bow_draw_visual()
@@ -1059,7 +1061,7 @@ func _drop_all_inventory() -> void:
 	var pickup_scene: PackedScene = load("res://scenes/Pickup.tscn")
 	if pickup_scene == null:
 		return
-	for i in range(InventorySystem.SLOT_COUNT):
+	for i in range(INV.SLOT_COUNT):
 		var s := inv_system.get_slot(i)
 		var id := String(s.get("item_id", ""))
 		var count := int(s.get("cantidad", 0))
@@ -1132,7 +1134,7 @@ func add_item(item_id: String, amount: int, metadata: Dictionary = {}) -> int:
 func _sync_legacy_inventory() -> void:
 	inventory.clear()
 	tool_durability.clear()
-	for i in range(InventorySystem.HOTBAR_SIZE):
+	for i in range(INV.HOTBAR_SIZE):
 		hotbar_slots[i] = String(inv_system.get_slot(i).get("item_id", ""))
 	for s in inv_system.slots:
 		var id := String(s.get("item_id", ""))
@@ -1149,7 +1151,7 @@ func _broadcast_changed_slots(before: Array, do_rpc: bool = true) -> void:
 	if not do_rpc or not multiplayer.has_multiplayer_peer() or not is_local_player or not is_multiplayer_authority():
 		return
 	var after := inv_system.get_save_data()
-	for i in range(InventorySystem.SLOT_COUNT):
+	for i in range(INV.SLOT_COUNT):
 		if i < before.size() and before[i] == after[i]:
 			continue
 		var s: Dictionary = after[i]
@@ -1252,7 +1254,7 @@ func equip_item_to_hotbar(item_id: String) -> void:
 	var before := inv_system.get_save_data()
 	var dst := -1
 	# Si ya esta en hotbar, seleccionarlo.
-	for i in range(InventorySystem.HOTBAR_SIZE):
+	for i in range(INV.HOTBAR_SIZE):
 		if String(inv_system.get_slot(i).get("item_id", "")) == item_id:
 			_select_hotbar_slot(i)
 			return
@@ -1269,7 +1271,7 @@ func equip_item_to_hotbar(item_id: String) -> void:
 # Compatibilidad: saca un item del hotbar a la mochila.
 func unequip_item_from_hotbar(item_id: String) -> void:
 	var src := inv_system.find_item(item_id)
-	if src == -1 or src >= InventorySystem.HOTBAR_SIZE:
+	if src == -1 or src >= INV.HOTBAR_SIZE:
 		return
 	var before := inv_system.get_save_data()
 	inv_system.quick_move(src)
@@ -1279,7 +1281,7 @@ func unequip_item_from_hotbar(item_id: String) -> void:
 
 # Compatibilidad: coloca item en un slot concreto del hotbar.
 func equip_item_to_hotbar_slot(item_id: String, slot_index: int) -> void:
-	if slot_index < 0 or slot_index >= InventorySystem.HOTBAR_SIZE:
+	if slot_index < 0 or slot_index >= INV.HOTBAR_SIZE:
 		equip_item_to_hotbar(item_id)
 		return
 	var src := inv_system.find_item(item_id)
@@ -1294,7 +1296,7 @@ func equip_item_to_hotbar_slot(item_id: String, slot_index: int) -> void:
 
 # Compatibilidad: intercambia dos slots del hotbar.
 func move_hotbar_slot(from_idx: int, to_idx: int) -> void:
-	if from_idx < 0 or from_idx >= InventorySystem.HOTBAR_SIZE or to_idx < 0 or to_idx >= InventorySystem.HOTBAR_SIZE:
+	if from_idx < 0 or from_idx >= INV.HOTBAR_SIZE or to_idx < 0 or to_idx >= INV.HOTBAR_SIZE:
 		return
 	var before := inv_system.get_save_data()
 	inv_system.swap_slots(from_idx, to_idx)
@@ -1304,7 +1306,7 @@ func move_hotbar_slot(from_idx: int, to_idx: int) -> void:
 
 # Compatibilidad: vacia un slot del hotbar moviendolo a la mochila.
 func unequip_hotbar_slot(slot_index: int) -> void:
-	if slot_index < 0 or slot_index >= InventorySystem.HOTBAR_SIZE:
+	if slot_index < 0 or slot_index >= INV.HOTBAR_SIZE:
 		return
 	var before := inv_system.get_save_data()
 	inv_system.quick_move(slot_index)
@@ -1337,7 +1339,7 @@ func drop_item(item_id: String, amount: int = 1) -> void:
 
 # Suelta unidades de un slot concreto como Pickup con velocidad hacia adelante.
 func drop_from_slot(index: int, amount: int = 1) -> void:
-	if index < 0 or index >= InventorySystem.SLOT_COUNT or amount <= 0:
+	if index < 0 or index >= INV.SLOT_COUNT or amount <= 0:
 		return
 	var s := inv_system.get_slot(index)
 	var id := String(s.get("item_id", ""))

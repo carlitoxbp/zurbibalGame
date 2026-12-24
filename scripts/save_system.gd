@@ -3,6 +3,7 @@ extends Node
 # Guarda y carga mascotas domesticadas (y posición básica del jugador) en user://savegame.json.
 
 const SAVE_PATH := "user://savegame.json"
+const INV = preload("res://scripts/inventory_system.gd")
 
 @export var auto_save_seconds: float = 20.0
 var _timer: float = 0.0
@@ -137,7 +138,7 @@ func _apply_player_save(p: Dictionary, retry: int = 0) -> void:
 		player.stamina = float(p.get("stamina", 100.0))
 	# Restaurar 36 slots exactos (item_id, cantidad y metadata/durabilidad).
 	if "inv_system" in player and player.inv_system != null:
-		if p.has("slots") and typeof(p["slots"]) == TYPE_ARRAY and (p["slots"] as Array).size() == InventorySystem.SLOT_COUNT:
+		if p.has("slots") and typeof(p["slots"]) == TYPE_ARRAY and (p["slots"] as Array).size() == INV.SLOT_COUNT:
 			player.inv_system.load_from_save_data(p["slots"])
 		elif typeof(p.get("inventory")) == TYPE_DICTIONARY:
 			# Compatibilidad con guardados anteriores (dict id -> cantidad).
