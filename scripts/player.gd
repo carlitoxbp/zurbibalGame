@@ -721,6 +721,9 @@ func _slot_display_name(item_id: String) -> String:
 
 # Ataque/minado básico (clic izquierdo).
 func _try_attack() -> void:
+	# Sin cámara no hay origen de raycast.
+	if camera == null:
+		return
 	# Montado no se puede atacar ni minar.
 	if mounted_on != null and is_instance_valid(mounted_on):
 		return
@@ -1025,6 +1028,8 @@ func _try_consume_selected() -> void:
 
 # Coloca una antorcha frente al jugador.
 func _place_torch() -> void:
+	if camera == null:
+		return
 	if get_item_count("antorcha") <= 0:
 		_show_message("No tienes antorchas")
 		return
@@ -1262,6 +1267,8 @@ func get_item_count(item_id: String) -> int:
 
 # Actualiza el color de la mira si hay objetivo en rango.
 func _update_crosshair() -> void:
+	if camera == null:
+		return
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud == null or not hud.has_method("set_crosshair_target"):
 		return
@@ -1639,6 +1646,8 @@ func _reset_bow_draw_visual() -> void:
 	_held_weapon_model.position = Vector3(0.35, -0.35, -0.7)
 
 func _release_bow_shot() -> void:
+	if camera == null:
+		return
 	if not _bow_charging:
 		return
 	_bow_charging = false
