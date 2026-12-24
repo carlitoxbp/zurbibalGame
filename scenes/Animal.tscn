@@ -21,6 +21,10 @@ mesh = SubResource("BoxMesh_animal")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
 shape = SubResource("BoxShape3D_animal")
 
+; Asiento del jinete (sobre el lomo del caballo; ajustado en animal.gd según tipo).
+[node name="Seat" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 0)
+
 ; Etiqueta 3D para mostrar nombre/estado del animal.
 [node name="NameLabel" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)

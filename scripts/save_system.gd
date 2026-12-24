@@ -4,6 +4,7 @@ extends Node
 
 const SAVE_PATH := "user://savegame.json"
 const INV = preload("res://scripts/inventory_system.gd")
+const BOAT_SCRIPT = preload("res://scripts/boat.gd")
 
 @export var auto_save_seconds: float = 20.0
 var _timer: float = 0.0
@@ -26,18 +27,26 @@ func _exit_tree() -> void:
 # Guarda el estado de mascotas y jugador.
 func save_game() -> void:
 	var data: Dictionary = {
-		"version": 2,
+		"version": 3,
 		"pets": [],
+		"boats": [],
 		"player": {},
 		"villages": [],
 	}
 
-	# Guardar mascotas.
+	# Guardar mascotas (incluye caballos domesticados y su vínculo de montura).
 	for pet in get_tree().get_nodes_in_group("pet"):
 		if pet == null or not is_instance_valid(pet):
 			continue
 		if pet.has_method("get_save_data"):
 			data["pets"].append(pet.get_save_data())
+
+	# Guardar botes colocados (posición y vínculo de montura).
+	for boat in get_tree().get_nodes_in_group("boat"):
+		if boat == null or not is_instance_valid(boat):
+			continue
+		if boat.has_method("get_save_data"):
+			data["boats"].append(boat.get_save_data())
 
 	# Guardar aldeas generadas.
 	var vg := get_tree().get_first_node_in_group("village_generator")
@@ -104,6 +113,13 @@ func _load_game() -> void:
 			continue
 		_spawn_saved_pet(pet_data)
 
+	# Cargar botes guardados.
+	var boats: Array = data.get("boats", [])
+	for boat_data in boats:
+		if typeof(boat_data) != TYPE_DICTIONARY:
+			continue
+		_spawn_saved_boat(boat_data)
+
 	# Cargar jugador.
 	var p: Dictionary = data.get("player", {})
 	var player := get_tree().get_first_node_in_group("player")
@@ -163,3 +179,11 @@ func _spawn_saved_pet(pet_data: Dictionary) -> void:
 	get_tree().current_scene.add_child(pet)
 	if pet.has_method("load_save_data"):
 		pet.load_save_data(pet_data)
+
+# Crea un bote guardado.
+func _spawn_saved_boat(boat_data: Dictionary) -> void:
+	var boat := Node3D.new()
+	boat.set_script(BOAT_SCRIPT)
+	get_tree().current_scene.add_child(boat)
+	if boat.has_method("load_save_data"):
+		boat.load_save_data(boat_data)

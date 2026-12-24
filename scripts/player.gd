@@ -6,8 +6,22 @@ var player_name: String = "Jugador"
 var is_local_player: bool = true
 var is_dead: bool = false
 
-# Bote montado.
+# Montura actual (caballo domesticado o bote).
+var mounted_on: Node3D = null
+# Compatibilidad con sistemas antiguos que leen estas variables.
 var mounted_boat: Node = null
+var mounted_animal: Node3D = null
+# Desfase de cámara respecto al frente de la montura (ratón libre).
+var _mount_camera_yaw: float = 0.0
+# Copia de seguridad del estado previo al montaje (para restaurarlo al bajar).
+var _mount_saved_model_parent: Node = null
+var _mount_saved_model_transform: Transform3D = Transform3D.IDENTITY
+var _mount_saved_model_visible: bool = true
+var _mount_saved_third_person: bool = false
+var _mount_saved_camera_pos: Vector3 = Vector3.ZERO
+var _mount_saved_camera_rot_x: float = 0.0
+var _mount_saved_held_weapon_visible: bool = false
+var _mount_saved_held_rod_visible: bool = false
 
 # Arco.
 var _bow_charging: bool = false
@@ -89,9 +103,6 @@ var fish_info: Dictionary = {}
 var _spawned: bool = false
 # Invulnerabilidad breve tras recibir daño.
 var _hurt_timer: float = 0.0
-
-# Montura actual (caballo domesticado).
-var mounted_animal: Node3D = null
 
 # Durabilidad de herramientas (item_id -> durabilidad restante).
 var tool_durability: Dictionary = {}
@@ -245,6 +256,10 @@ func _is_first_person_only_item(item_id: String) -> bool:
 	return ItemDatabase.is_tool_item(item_id)
 
 func _toggle_camera_mode() -> void:
+	# Montado se mantiene siempre la cámara de tercera persona.
+	if mounted_on != null and is_instance_valid(mounted_on):
+		_show_message("La cámara es de tercera persona mientras estás montado.")
+		return
 	# No permitir 3ra persona con herramientas/armas en mano.
 	var selected := String(hotbar_slots[selected_slot])
 	if not _third_person and _is_first_person_only_item(selected):
@@ -347,8 +362,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_hotbar_slot((selected_slot + 1) % INV.HOTBAR_SIZE)
 	# Rotación de cámara con movimiento del ratón.
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		# Rotación horizontal del cuerpo del jugador.
-		rotate_y(-event.relative.x * mouse_sensitivity)
+		if mounted_on != null and is_instance_valid(mounted_on):
+			# Montado: giro libre alrededor de la montura (sin mover su dirección).
+			_mount_camera_yaw = wrapf(_mount_camera_yaw - event.relative.x * mouse_sensitivity, -PI, PI)
+			rotation.y = _mount_yaw(mounted_on) + _mount_camera_yaw
+		else:
+			# Rotación horizontal del cuerpo del jugador.
+			rotate_y(-event.relative.x * mouse_sensitivity)
 		# Rotación vertical de la cámara (limitada para evitar giros completos).
 		camera.rotate_x(-event.relative.y * mouse_sensitivity)
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
@@ -420,6 +440,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 		# Soltar item (Q): hovered en inventario o seleccionado en HUD.
 		if event.keycode == KEY_Q:
+			if mounted_on != null and is_instance_valid(mounted_on):
+				return
 			drop_selected_or_hovered()
 			return
 
@@ -438,14 +460,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			# Clic izquierdo: si hay minijuego de pesca activo, intentar capturar.
 			if event.button_index == MOUSE_BUTTON_LEFT:
+				# Montado no se puede atacar ni usar herramientas.
+				if mounted_on != null and is_instance_valid(mounted_on):
+					return
 				var fishing := get_tree().get_first_node_in_group("fishing_system")
 				if fishing != null and fishing.has_method("is_bite_active") and fishing.is_bite_active():
 					if fishing.has_method("try_reel"):
 						fishing.try_reel()
 					return
 				_try_attack()
-			# Clic derecho: interactuar NPC / arco carga / usar-colocar.
+			# Clic derecho: interactuar NPC / arco carga / usar-colocar / desmontar.
 			if event.button_index == MOUSE_BUTTON_RIGHT:
+				if mounted_on != null and is_instance_valid(mounted_on):
+					if _can_use_bow_mounted():
+						_start_bow_charge()
+						return
+					var ms := _mount_system()
+					if ms != null:
+						ms.dismount(self)
+					return
 				var nearby_npc := _find_nearby_npc()
 				if nearby_npc != null:
 					if nearby_npc.has_method("interact"):
@@ -465,6 +498,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				_release_bow_shot()
 				return
 
+# Permite usar el arco montado solo si se activó en MountSystem.
+func _can_use_bow_mounted() -> bool:
+	var ms := _mount_system()
+	if ms == null or not bool(ms.get("allow_bow_while_mounted")):
+		return false
+	return String(hotbar_slots[selected_slot]) == "arco"
+
+func _mount_system() -> Node:
+	return get_node_or_null("/root/MountSystem")
+
+func _mount_yaw(mount: Node3D) -> float:
+	return mount.global_transform.basis.get_euler().y
+
+# Cancela la carga del arco (usado al montar).
+func cancel_bow_charge() -> void:
+	_bow_charging = false
+	_bow_charge_time = 0.0
+	_reset_bow_draw_visual()
+
 func _physics_process(delta: float) -> void:
 	if not is_local_player:
 		# Jugador remoto: no simular input local.
@@ -478,20 +530,17 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 
-	# Montado en bote: el bote controla movimiento.
-	if is_mounted_on_boat():
-		velocity = Vector3.ZERO
-		var boat_node := mounted_boat as Node3D
-		if boat_node != null and is_instance_valid(boat_node):
-			global_position = boat_node.global_position + Vector3(0, 1.0, 0)
-		# Bajarse del bote con E.
-		if Input.is_action_just_pressed("inventory"):
-			if boat_node != null and boat_node.has_method("dismount"):
-				boat_node.dismount()
-			else:
-				mounted_boat = null
-			_show_message("Bajaste del bote.")
-		return
+	# Montado (caballo o bote): la montura controla el movimiento,
+	# el jugador solo sigue la posición del nodo Seat y actualiza su cámara.
+	if mounted_on != null:
+		if not is_instance_valid(mounted_on):
+			mounted_on = null
+			mounted_boat = null
+			mounted_animal = null
+		else:
+			velocity = Vector3.ZERO
+			_update_mounted_follow(delta)
+			return
 	# Antes de empezar, colocamos al jugador sobre el terreno cuando el chunk esté listo.
 	if not _spawned:
 		_try_spawn()
@@ -526,15 +575,15 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
-	# Salto infinito para pruebas (sin exigir estar en el suelo).
-	if Input.is_action_just_pressed("jump") and not (_inventory_open and pause_movement_when_inventory_open):
+	# Salto (montado, el salto lo gestiona el caballo en su propio script).
+	if mounted_on == null and Input.is_action_just_pressed("jump") and not (_inventory_open and pause_movement_when_inventory_open):
 		velocity.y = jump_velocity
 
 	# Selección de hotbar (1-9).
 	if not _inventory_open:
 		_handle_hotbar_input()
 
-	# E: cerrar crafteo / montar bote / abrir-cerrar inventario.
+	# E: cerrar crafteo / desmontar / montar montura cercana / inventario.
 	if Input.is_action_just_pressed("inventory"):
 		# Si el panel de crafteo ya está abierto, cerrarlo.
 		var hud := get_tree().get_first_node_in_group("hud")
@@ -548,15 +597,12 @@ func _physics_process(delta: float) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			return
 
-		var nearby_boat := _find_nearby_boat()
-		if nearby_boat != null and not is_mounted_on_boat():
-			if nearby_boat.has_method("try_mount"):
-				nearby_boat.try_mount(self)
-				_show_message("Te subiste al bote. (E para bajar)")
+		var ms := _mount_system()
+		if mounted_on != null:
+			if ms != null:
+				ms.dismount(self)
 			return
-		# Bajar de caballo.
-		if mounted_animal != null and is_instance_valid(mounted_animal):
-			_dismount()
+		if ms != null and ms.try_mount_nearest(self):
 			return
 
 		# E abre/cierra el inventario (B también). Crafteo: solo con NPCs (clic der).
@@ -570,14 +616,6 @@ func _physics_process(delta: float) -> void:
 	# Zona muerta mayor para evitar drift (mando/teclado fantasma) al montar.
 	if any_move_pressed and input_dir.length() > 0.35:
 		direction = (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
-
-	# Si está montado en caballo, moverse más rápido.
-	if mounted_animal != null and is_instance_valid(mounted_animal):
-		_update_mounted(delta, direction)
-		_update_survival(delta, false)
-		_update_crosshair()
-		_update_hud()
-		return
 
 	# Opcional: pausar movimiento mientras el inventario está abierto.
 	if _inventory_open and pause_movement_when_inventory_open:
@@ -666,6 +704,9 @@ func _slot_display_name(item_id: String) -> String:
 
 # Ataque/minado básico (clic izquierdo).
 func _try_attack() -> void:
+	# Montado no se puede atacar ni minar.
+	if mounted_on != null and is_instance_valid(mounted_on):
+		return
 	if _attack_timer > 0.0:
 		return
 	_attack_timer = attack_cooldown
@@ -845,21 +886,22 @@ func _consume_tool_durability(item_id: String) -> void:
 
 # Usa item / coloca / interactúa (clic derecho).
 func _try_use_or_place() -> void:
-	# Si ya está montado en caballo, bajar.
-	if mounted_animal != null and is_instance_valid(mounted_animal):
-		_dismount()
+	# Si ya está montado, bajar.
+	if mounted_on != null and is_instance_valid(mounted_on):
+		var ms_d := _mount_system()
+		if ms_d != null:
+			ms_d.dismount(self)
 		return
 
-	# Primero intentamos interactuar con una fogata cercana.
+	# Montar caballo domesticado o bote cercano (usa las validaciones del gestor).
+	var ms := _mount_system()
+	if ms != null and ms.try_mount_nearest(self):
+		return
+
+	# Interactuar con una fogata cercana.
 	var campfire := _find_nearby_campfire()
 	if campfire != null and campfire.has_method("interact"):
 		campfire.interact(self)
-		return
-
-	# Montar animal cercano (caballo domesticado).
-	var mount := _find_nearby_mount()
-	if mount != null:
-		_mount(mount)
 		return
 
 	var item_id: String = hotbar_slots[selected_slot]
@@ -1031,6 +1073,12 @@ func apply_damage(amount: float) -> void:
 		return
 	if _hurt_timer > 0.0:
 		return
+	# Montado: por defecto recibe el daño la montura (y si muere, baja con daño leve).
+	var ms := _mount_system()
+	if ms != null:
+		amount = float(ms.redirect_player_damage(self, amount))
+	if amount <= 0.0:
+		return
 	health = maxf(health - amount, 0.0)
 	_hurt_timer = 0.25
 	_update_hud()
@@ -1048,6 +1096,10 @@ func _die() -> void:
 		return
 	is_dead = true
 	velocity = Vector3.ZERO
+	# Si estaba montado, bajar de forma segura antes de morir.
+	var ms := _mount_system()
+	if ms != null and mounted_on != null:
+		ms.dismount(self)
 	_show_message("Has muerto.")
 	_drop_all_inventory()
 	# Mostrar pantalla de GAME OVER.
@@ -1082,6 +1134,13 @@ func _drop_all_inventory() -> void:
 
 # Llamado por HUD (botón Reaparecer).
 func respawn_player() -> void:
+	# Por si quedó alguna referencia de montura, limpiarla.
+	var ms := _mount_system()
+	if ms != null and mounted_on != null:
+		ms.dismount(self)
+	mounted_on = null
+	mounted_boat = null
+	mounted_animal = null
 	# Al morir los items se sueltan al suelo; aqui solo limpiamos restos.
 	inv_system.clear()
 	tool_durability.clear()
@@ -1396,70 +1455,57 @@ func _show_message(text: String) -> void:
 	if hud != null and hud.has_method("show_message"):
 		hud.show_message(text)
 
-# Busca un caballo domesticado cercano para montar.
+# Busca una montura cercana (caballo o bote) válida; delegado a MountSystem.
 func _find_nearby_mount() -> Node3D:
-	for a in get_tree().get_nodes_in_group("pet"):
-		if a == null or not is_instance_valid(a):
-			continue
-		if not (a is Node3D):
-			continue
-		if a.has_method("is_mountable") and a.is_mountable():
-			if global_position.distance_to(a.global_position) <= 2.5:
-				return a
-	return null
+	var ms := _mount_system()
+	return ms.find_nearby_mount(self) if ms != null else null
 
-# Monta un caballo.
-func _mount(animal: Node3D) -> void:
-	mounted_animal = animal
-	if animal.has_method("set_mounted"):
-		animal.set_mounted(true)
-	_show_message("Montaste a %s (clic der para bajar)" % String(animal.get("pet_name")))
+# Monta una montura concreta (compatibilidad con llamadas antiguas).
+func _mount(mount: Node3D) -> void:
+	var ms := _mount_system()
+	if ms != null:
+		ms.try_mount(self, mount, true)
 
-# Desmonta del caballo.
+# Desmonta de la montura actual (compatibilidad con llamadas antiguas).
 func _dismount() -> void:
-	if mounted_animal != null and is_instance_valid(mounted_animal):
-		if mounted_animal.has_method("set_mounted"):
-			mounted_animal.set_mounted(false)
-		global_position = mounted_animal.global_position + Vector3(1.0, 1.0, 0.0)
-	mounted_animal = null
-	velocity = Vector3.ZERO
-	_show_message("Te bajaste de la montura")
+	var ms := _mount_system()
+	if ms != null:
+		ms.dismount(self)
 
-# Actualiza movimiento montado.
-func _update_mounted(_delta: float, direction: Vector3) -> void:
-	if mounted_animal == null or not is_instance_valid(mounted_animal):
-		mounted_animal = null
+# Sincroniza al jugador con el nodo "Seat" de la montura y su cámara.
+func _update_mounted_follow(delta: float) -> void:
+	var mount := mounted_on
+	var ms := _mount_system()
+	var seat: Marker3D = ms.get_seat(mount) if ms != null else (mount.get_node_or_null("Seat") as Marker3D)
+	if seat == null:
+		if ms != null:
+			ms.dismount(self)
 		return
-	if mounted_animal.has_method("set_mount_input"):
-		mounted_animal.set_mount_input(direction)
-	else:
-		# Fallback.
-		var mount_speed: float = 8.0
-		if direction.length() > 0.1:
-			var dir := direction.normalized()
-			mounted_animal.velocity.x = dir.x * mount_speed
-			mounted_animal.velocity.z = dir.z * mount_speed
-		else:
-			mounted_animal.velocity.x = 0.0
-			mounted_animal.velocity.z = 0.0
-	# El jugador sigue al caballo.
-	global_position = mounted_animal.global_position + Vector3(0, 1.2, 0)
-	velocity = Vector3.ZERO
+	global_position = seat.global_position
+	rotation.y = _mount_yaw(mount) + _mount_camera_yaw
+	# Galopar consume stamina del jugador igual que correr.
+	var galloping := bool(mount.get("_galloping")) if "_galloping" in mount else false
+	_update_survival(delta, galloping)
+	_update_crosshair()
+	_update_hud()
 
-# Inicia la pesca si se cumplen condiciones.
+# Compatibilidad con el sistema de bote anterior.
 func set_mounted_boat(boat: Node) -> void:
 	mounted_boat = boat
+	if boat is Node3D and mounted_on == null:
+		mounted_on = boat as Node3D
 
 func is_mounted_on_boat() -> bool:
-	return mounted_boat != null and is_instance_valid(mounted_boat)
-
+	return mounted_on != null and is_instance_valid(mounted_on) and mounted_on.is_in_group("boat")
 
 func _find_nearby_boat() -> Node3D:
 	var boats: Array = get_tree().get_nodes_in_group("boat")
 	var nearest: Node3D = null
-	var nearest_dist: float = 3.5
+	var nearest_dist: float = 2.5
 	for b in boats:
 		if not (b is Node3D):
+			continue
+		if b.has_method("is_mountable") and not bool(b.is_mountable()):
 			continue
 		var d := global_position.distance_to((b as Node3D).global_position)
 		if d < nearest_dist:

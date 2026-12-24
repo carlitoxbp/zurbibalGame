@@ -170,7 +170,8 @@ func _setup_help_dialog() -> void:
 - Shift: correr
 - Clic izq: atacar / minar
 - Clic der: usar / colocar / comer
-- E / B: inventario (también cerrar crafteo / montar bote)
+- E: montar/desmontar (caballo domesticado o bote) | B: inventario
+- Montado: WASD dirigir, Shift galopar, Espacio saltar, E/clic der bajar
 - Q: soltar item seleccionado
 - F: linterna
 - F5: camara 1ra/3ra
@@ -633,6 +634,7 @@ func _cmd_heal() -> void:
 
 var _message_timer: float = 0.0
 var _pet_refresh_timer: float = 0.0
+var _mount_prompt_label: Label = null
 
 func _ready() -> void:
 	# Registramos el HUD en un grupo para que el jugador lo encuentre.
@@ -683,6 +685,26 @@ func _ready() -> void:
 	_net_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_net_label)
 	_update_net_label()
+	# Prompt contextual de montura/desmontura (encima del centro de la pantalla).
+	_mount_prompt_label = Label.new()
+	_mount_prompt_label.name = "MountPromptLabel"
+	_mount_prompt_label.anchors_preset = Control.PRESET_CENTER
+	_mount_prompt_label.anchor_left = 0.5
+	_mount_prompt_label.anchor_top = 0.5
+	_mount_prompt_label.anchor_right = 0.5
+	_mount_prompt_label.anchor_bottom = 0.5
+	_mount_prompt_label.offset_left = -260.0
+	_mount_prompt_label.offset_top = -96.0
+	_mount_prompt_label.offset_right = 260.0
+	_mount_prompt_label.offset_bottom = -64.0
+	_mount_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mount_prompt_label.add_theme_font_size_override("font_size", 15)
+	_mount_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6, 1.0))
+	_mount_prompt_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	_mount_prompt_label.add_theme_constant_override("outline_size", 4)
+	_mount_prompt_label.visible = false
+	add_child(_mount_prompt_label)
+
 	_setup_console()
 	_setup_help_dialog()
 	call_deferred("show_help_dialog")
@@ -703,6 +725,21 @@ func _process(delta: float) -> void:
 	if _pet_refresh_timer <= 0.0:
 		_pet_refresh_timer = 1.0
 		_refresh_pets_panel()
+	# Prompt de montar/desmontar según cercanía a una montura válida.
+	_update_mount_prompt()
+
+# Muestra "E para montar" / "E para desmontar" cuando corresponde.
+func _update_mount_prompt() -> void:
+	if _mount_prompt_label == null:
+		return
+	var ms := get_node_or_null("/root/MountSystem")
+	var player := get_tree().get_first_node_in_group("player")
+	if ms == null or player == null or not bool(player.get("is_local_player")):
+		_mount_prompt_label.visible = false
+		return
+	var prompt := String(ms.get_prompt(player))
+	_mount_prompt_label.text = prompt
+	_mount_prompt_label.visible = prompt != "" and not _console_open
 
 # Game Over.
 func show_game_over() -> void:

@@ -9,6 +9,13 @@ extends CharacterBody3D
 @export var move_speed: float = 2.2
 @export var follow_distance: float = 3.5
 @export var tame_food: String = "trigo"
+# Ajuste manual del nodo Seat (Marker3D) respecto a la posición base por tipo.
+@export var seat_offset: Vector3 = Vector3.ZERO
+# Velocidades y giro del caballo cuando lo monta el jugador.
+@export var mount_walk_speed: float = 7.0
+@export var mount_gallop_speed: float = 12.5
+@export var mount_turn_speed: float = 2.0
+@export var mount_jump_velocity: float = 6.5
 
 var health: float = 30.0
 var is_tamed: bool = false
@@ -16,6 +23,12 @@ var pet_name: String = ""
 var is_waiting: bool = false
 var trust: float = 0.0
 var trust_max: float = 100.0
+
+# Estado de montura (interfaz compartida con boat.gd).
+var is_mounted: bool = false
+var rider: Node3D = null
+var mount_id: int = 0
+var _saved_mount_link: int = 0 # peer_id del jinete guardado (vínculo, no montura en vivo)
 
 # Contador para dar nombres únicos.
 static var _name_counter: int = 0
@@ -51,6 +64,8 @@ var _attack_timer: float = 0.0
 var _resource_timer: float = 0.0
 var _mounted: bool = false
 var _mount_input_dir: Vector3 = Vector3.ZERO
+var _galloping: bool = false
+var _mount_sound_timer: float = 0.0
 
 # Temperamento / comportamiento especial.
 var is_aggressive: bool = false # Lobo: aleatorio (agresivo o dócil)
@@ -83,6 +98,7 @@ func _ready() -> void:
 	_load_model()
 	_update_visual()
 	_setup_collision()
+	_setup_seat()
 	_setup_type_icon()
 	_update_name_label()
 
@@ -114,7 +130,9 @@ func _physics_process(delta: float) -> void:
 		_update_animation()
 		return
 
-	if is_tamed:
+	if is_mounted:
+		_process_mounted(delta)
+	elif is_tamed:
 		_process_tamed(delta)
 	else:
 		_process_wild(delta)
@@ -445,21 +463,6 @@ func _process_tamed(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, move_speed)
 		return
 
-	# Si está montado (caballo), el control lo lleva el jugador.
-	if _mounted:
-		# La velocidad horizontal la define el jugador.
-		var mount_speed := 8.0
-		if _mount_input_dir.length() > 0.35:
-			var dir := _mount_input_dir.normalized()
-			velocity.x = dir.x * mount_speed
-			velocity.z = dir.z * mount_speed
-			_face_direction(dir)
-		else:
-			_mount_input_dir = Vector3.ZERO
-			velocity.x = move_toward(velocity.x, 0.0, mount_speed)
-			velocity.z = move_toward(velocity.z, 0.0, mount_speed)
-		return
-
 	# Lobo: atacar enemigos cercanos o al que atacó el jugador.
 	if animal_type == "lobo":
 		if _assist_timer > 0.0:
@@ -505,6 +508,61 @@ func _process_tamed(delta: float) -> void:
 	# Producción periódica de recursos (oveja/gallina).
 	_process_resource_production(delta)
 
+# Control del caballo mientras el jugador va montado.
+# El movimiento se calcula siempre en el espacio del caballo (adelante/giro propios),
+# nunca desde la dirección de la cámara, para evitar derivas o "caballos desbocados".
+func _process_mounted(delta: float) -> void:
+	var ms := _mount_system()
+	if rider == null or not is_instance_valid(rider):
+		if ms != null:
+			ms.force_dismount_rider(self)
+		else:
+			set_mounted(false, null)
+		return
+	if rider.get("mounted_on") != self:
+		set_mounted(false, null)
+		return
+	# Los jugadores remotos no leen entrada local: solo mantienen la pose.
+	if not bool(rider.get("is_local_player")):
+		velocity.x = move_toward(velocity.x, 0.0, mount_walk_speed)
+		velocity.z = move_toward(velocity.z, 0.0, mount_walk_speed)
+		return
+
+	var throttle := Input.get_axis("move_backward", "move_forward")
+	var steer := Input.get_axis("move_right", "move_left")
+	var rider_stamina := float(rider.get("stamina")) if "stamina" in rider else 0.0
+	_galloping = Input.is_action_pressed("run") and throttle > 0.1 and rider_stamina > 0.5
+	var target_speed := mount_gallop_speed if _galloping else mount_walk_speed
+
+	# Giro con A/D (más suave si el caballo está parado).
+	if absf(steer) > 0.05:
+		var turn_mult := 1.0 if absf(throttle) > 0.05 else 0.65
+		rotate_y(steer * mount_turn_speed * turn_mult * delta)
+
+	var forward := -global_transform.basis.z
+	forward.y = 0.0
+	if forward.length() > 0.01:
+		forward = forward.normalized()
+	var target := forward * (throttle * target_speed)
+	var accel := 22.0 if absf(throttle) > 0.05 else 14.0
+	velocity.x = move_toward(velocity.x, target.x, accel * delta)
+	velocity.z = move_toward(velocity.z, target.z, accel * delta)
+
+	# Salto del caballo con Espacio.
+	if Input.is_action_just_pressed("jump") and is_on_floor():
+		velocity.y = mount_jump_velocity
+
+	# Sonido rítmico de cascos / galope.
+	_mount_sound_timer -= delta
+	if Vector2(velocity.x, velocity.z).length() > 1.0 and _mount_sound_timer <= 0.0:
+		_mount_sound_timer = 0.28 if _galloping else 0.48
+		if ms != null:
+			ms.play_sound("gallop" if _galloping else "hoof")
+
+# Devuelve el gestor de monturas (autoload).
+func _mount_system() -> Node:
+	return get_node_or_null("/root/MountSystem")
+
 # Lobo mascota: persigue y ataca enemigos.
 func _chase_and_attack_enemy(enemy: Node3D, _delta: float) -> void:
 	var to_enemy: Vector3 = enemy.global_position - global_position
@@ -546,6 +604,11 @@ func release_pet() -> String:
 	is_waiting = false
 	_assist_target = null
 	_assist_timer = 0.0
+	var ms := _mount_system()
+	if ms != null:
+		ms.force_dismount_rider(self)
+	else:
+		set_mounted(false, null)
 	_mounted = false
 	remove_from_group("pet")
 	# Restaurar nombre simple.
@@ -701,6 +764,9 @@ func _die() -> void:
 		# Mascota no desaparece: queda "noqueada" para revivir.
 		health = 0.0
 		velocity = Vector3.ZERO
+		var ms := _mount_system()
+		if ms != null:
+			ms.force_dismount_rider(self)
 		set_physics_process(true)
 		# La dejamos visible pero inactiva.
 		visible = true
@@ -761,23 +827,35 @@ func _tame() -> void:
 func _get_player() -> Node3D:
 	return get_tree().get_first_node_in_group("player") as Node3D
 
-# Indica si el animal puede ser montado.
+# Indica si el animal puede ser montado: solo caballos domesticados, conscientes
+# y sin otro jinete (la domesticación la gestiona taming_system.gd).
 func is_mountable() -> bool:
-	# Montura de caballos desactivada temporalmente por bug.
-	return false
+	return animal_type == "caballo" and is_tamed and health > 0.0 and not is_mounted
 
-# Montar/desmontar.
-func set_mounted(mounted: bool) -> void:
+# Crea/posiciona el nodo Marker3D "Seat" encima del lomo del caballo.
+func _setup_seat() -> void:
+	var seat := get_node_or_null("Seat") as Marker3D
+	if seat == null:
+		seat = Marker3D.new()
+		seat.name = "Seat"
+		add_child(seat)
+	var base_y := 1.75 if animal_type == "caballo" else 1.0
+	seat.position = Vector3(0.0, base_y, -0.05) + seat_offset
+
+# Montar/desmontar (interfaz usada por MountSystem).
+func set_mounted(mounted: bool, rider_node: Node3D = null) -> void:
 	_mounted = mounted
+	is_mounted = mounted
+	rider = rider_node if mounted else null
 	_mount_input_dir = Vector3.ZERO
-	velocity.x = 0.0
-	velocity.z = 0.0
+	_galloping = false
+	_mount_sound_timer = 0.0
+	if not mounted:
+		velocity.x = 0.0
+		velocity.z = 0.0
 
 func set_mount_input(dir: Vector3) -> void:
 	_mount_input_dir = dir
-
-func is_mounted() -> bool:
-	return _mounted
 
 # Carga el modelo FBX del animal si existe.
 func _load_model() -> void:
@@ -969,7 +1047,9 @@ func _update_animation() -> void:
 		_play_model_anim(model, ["Death", "Dead"])
 	elif moving:
 		# Algunos packs usan Walk/Run/Gallop.
-		if animal_type == "caballo":
+		if animal_type == "caballo" and is_mounted:
+			_play_model_anim(model, ["Gallop", "Run", "Trot", "Walk", "Idle"] if _galloping else ["Walk", "Trot", "Run", "Idle"])
+		elif animal_type == "caballo":
 			_play_model_anim(model, ["Gallop", "Run", "Walk", "Idle"])
 		else:
 			_play_model_anim(model, ["Walk", "Run", "Gallop", "Idle"])
@@ -1144,6 +1224,7 @@ func get_save_data() -> Dictionary:
 		"is_tamed": is_tamed,
 		"trust": trust,
 		"is_aggressive": is_aggressive,
+		"mount_link": int(rider.get("peer_id")) if rider != null and is_instance_valid(rider) else _saved_mount_link,
 		"pos_x": global_position.x,
 		"pos_y": global_position.y,
 		"pos_z": global_position.z,
@@ -1158,6 +1239,11 @@ func load_save_data(data: Dictionary) -> void:
 	is_tamed = bool(data.get("is_tamed", false))
 	trust = float(data.get("trust", 0.0))
 	is_aggressive = bool(data.get("is_aggressive", false))
+	_saved_mount_link = int(data.get("mount_link", 0))
+	# El vínculo se conserva en el guardado, pero la montura en vivo no se restaura.
+	is_mounted = false
+	_mounted = false
+	rider = null
 	global_position = Vector3(
 		float(data.get("pos_x", global_position.x)),
 		float(data.get("pos_y", global_position.y)),
