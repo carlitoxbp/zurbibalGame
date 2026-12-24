@@ -93,10 +93,10 @@ func _ensure_collision() -> void:
 		return
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.4
-	shape.height = 1.8
+	shape.radius = 0.5
+	shape.height = 2.0
 	col.shape = shape
-	col.position = Vector3(0, 0.9, 0)
+	col.position = Vector3(0, 1.0, 0)
 	add_child(col)
 
 func _update_label() -> void:
@@ -326,7 +326,9 @@ func _ensure_bow() -> void:
 	add_child(_bow_node)
 	# Posicion tipo "en mano" y tamano moderado.
 	_bow_node.position = Vector3(0.28, 1.05, -0.35)
-	_bow_node.rotation_degrees = Vector3(0, 90, 0)
+	# Mismo giro que el arco del jugador (arco: rot y = -90) para que
+	# el arco no quede de espaldas respecto a la direccion de disparo.
+	_bow_node.rotation_degrees = Vector3(0, -90, 0)
 	_bow_node.scale = Vector3(0.35, 0.35, 0.35)
 	_bow_node.visible = false
 
