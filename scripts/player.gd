@@ -100,6 +100,8 @@ var _spawned: bool = false
 var _hurt_timer: float = 0.0
 # Cooldown para la animación de recibir daño.
 var _hurt_anim_timer: float = 0.0
+# Temporizador para rastro de caminata (polvo/agua).
+var _trail_timer: float = 0.0
 
 # Durabilidad de herramientas (item_id -> durabilidad restante).
 var tool_durability: Dictionary = {}
@@ -630,6 +632,7 @@ func _physics_process(delta: float) -> void:
 	_update_player_animation(direction, wants_run)
 	_update_crosshair()
 	move_and_slide()
+	_spawn_walk_trail_vfx(delta, direction)
 	_update_hud()
 
 # Actualiza hambre, stamina y daño por hambre.
@@ -1075,6 +1078,13 @@ func apply_damage(amount: float) -> void:
 	if _hurt_anim_timer <= 0.0:
 		_hurt_anim_timer = 0.4
 		_play_player_anim(["Hurt", "Hurt", "Damage", "Hurt"])
+	# Efecto visual de daño (partículas + flash en HUD).
+	var vfx := get_node_or_null("/root/VFX")
+	if vfx != null and vfx.has_method("spawn_damage"):
+		vfx.spawn_damage(global_position + Vector3(0, 1.0, 0), Color(0.95, 0.15, 0.15, 1.0))
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("flash_damage"):
+		hud.flash_damage()
 	_update_hud()
 	if health <= 0.0:
 		_die()
@@ -2013,3 +2023,33 @@ func _set_flashlight(enabled: bool) -> void:
 		_flashlight.visible = enabled
 	if _flashlight_model != null:
 		_flashlight_model.visible = enabled and not _third_person
+
+# Genera rastro al caminar (polvo en tierra, salpicadura en agua).
+func _spawn_walk_trail_vfx(delta: float, direction: Vector3) -> void:
+	_trail_timer -= delta
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if horizontal_speed < 0.4 or direction == Vector3.ZERO:
+		return
+	if not is_on_floor():
+		return
+	if _trail_timer > 0.0:
+		return
+	_trail_timer = 0.28
+	var vfx := get_node_or_null("/root/VFX")
+	if vfx == null or not vfx.has_method("spawn_walk_trail"):
+		return
+	# Detectar si esta en agua (posicion bajo/igual al nivel del mar).
+	var in_water := global_position.y <= float(WorldGenerator.SEA_LEVEL) + 0.6
+	# Tambien considerar agua si el terreno en esta columna esta bajo el nivel del mar.
+	var cm := get_tree().get_first_node_in_group("chunk_manager")
+	if cm != null and cm.has_method("get_generator"):
+		var gen = cm.get_generator()
+		if gen != null:
+			var surface_h := int(gen.get_height(int(floor(global_position.x)), int(floor(global_position.z))))
+			if surface_h < WorldGenerator.SEA_LEVEL:
+				in_water = true
+	var pos := global_position + Vector3(0, 0.05, 0)
+	if in_water:
+		vfx.spawn_walk_trail(Vector3(pos.x, float(WorldGenerator.SEA_LEVEL) + 0.02, pos.z), "water")
+	else:
+		vfx.spawn_walk_trail(pos, "dirt")

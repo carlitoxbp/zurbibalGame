@@ -1243,3 +1243,20 @@ func open_crafting_for_role(role: String, npc_name: String = "") -> void:
 		panel.visible = true
 		if panel.has_method("refresh_recipes"):
 			panel.refresh_recipes()
+
+# --- Efecto de daño en pantalla (flash rojo) ---
+var _damage_overlay: ColorRect = null
+
+func flash_damage() -> void:
+	# Crear overlay si no existe.
+	if _damage_overlay == null or not is_instance_valid(_damage_overlay):
+		_damage_overlay = ColorRect.new()
+		_damage_overlay.name = "DamageOverlay"
+		_damage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_damage_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_damage_overlay.color = Color(1.0, 0.0, 0.0, 0.0)
+		add_child(_damage_overlay)
+	# Flash rojo suave.
+	_damage_overlay.color = Color(0.9, 0.1, 0.1, 0.35)
+	var tw := create_tween()
+	tw.tween_property(_damage_overlay, "color:a", 0.0, 0.35)

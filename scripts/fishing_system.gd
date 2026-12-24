@@ -149,6 +149,10 @@ func _update_casting() -> void:
 func _on_bobber_water(_pos: Vector3) -> void:
 	if state != State.CASTING:
 		return
+	# Efecto de salpicadura al caer la caña/anzuelo al agua.
+	var vfx := get_node_or_null("/root/VFX")
+	if vfx != null and vfx.has_method("spawn_fishing_cast"):
+		vfx.spawn_fishing_cast(_pos)
 	state = State.WAITING
 	# Con cebo muerden más rápido.
 	if _baited:

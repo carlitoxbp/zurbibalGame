@@ -665,6 +665,10 @@ func _face_direction(dir: Vector3) -> void:
 func take_damage(amount: float, attacker: Node = null) -> void:
 	health -= amount
 	_flash_damage()
+	# Efecto visual de impacto.
+	var vfx := get_node_or_null("/root/VFX")
+	if vfx != null and vfx.has_method("spawn_damage"):
+		vfx.spawn_damage(global_position + Vector3(0, 0.6, 0), Color(0.9, 0.25, 0.2, 1.0))
 	if not is_tamed:
 		# Comportamiento al recibir daño.
 		if _is_aquatic():
@@ -765,6 +769,10 @@ func _die() -> void:
 		_show_dead_state()
 		_update_name_label()
 	else:
+		# Efecto de muerte antes de desaparecer.
+		var vfx := get_node_or_null("/root/VFX")
+		if vfx != null and vfx.has_method("spawn_death"):
+			vfx.spawn_death(global_position + Vector3(0, 0.5, 0), Color(0.9, 0.85, 0.75, 0.9))
 		queue_free()
 
 # Marca estado de mascota noqueada.

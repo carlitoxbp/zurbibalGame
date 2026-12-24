@@ -23,6 +23,7 @@ config/features=PackedStringArray("4.6", "Forward Plus")
 GameSettings="*res://autoload/GameSettings.gd"
 NetworkManager="*res://autoload/NetworkManager.gd"
 MountSystem="*res://scripts/mount_system.gd"
+VFX="*res://scripts/vfx_system.gd"
 
 [display]
 

@@ -797,12 +797,16 @@ func _shoot_arrow() -> void:
 	if projectile.has_method("setup"):
 		projectile.setup(start_pos, dir, attack_damage, self)
 
-# Recibe da?o.
+# Recibe daño.
 func take_damage(amount: float, _attacker: Node = null) -> void:
 	if _dying:
 		return
 	health -= amount
 	_flash_damage()
+	# Efecto visual de impacto.
+	var vfx := get_node_or_null("/root/VFX")
+	if vfx != null and vfx.has_method("spawn_damage"):
+		vfx.spawn_damage(global_position + Vector3(0, 0.8, 0), Color(0.9, 0.2, 0.2, 1.0))
 	_update_name_label()
 	if health <= 0.0:
 		_die()
@@ -844,7 +848,7 @@ func _die() -> void:
 	health = 0.0
 	_update_name_label()
 
-	# Desactivar colisi?n para que no bloquee.
+	# Desactivar colisión para que no bloquee.
 	var col := get_node_or_null("CollisionShape3D")
 	if col is CollisionShape3D:
 		col.set_deferred("disabled", true)
@@ -860,11 +864,19 @@ func _die() -> void:
 		if hud != null and hud.has_method("show_message"):
 			hud.show_message("Derrotaste al Rey Slime! Mineral de hierro desbloqueado.", 4.0)
 
-	# Reproducir animaci?n de muerte y luego eliminar.
+	# Efecto visual de muerte (poof).
+	var vfx := get_node_or_null("/root/VFX")
+	if vfx != null and vfx.has_method("spawn_death"):
+		vfx.spawn_death(global_position + Vector3(0, 0.6, 0), Color(0.8, 0.8, 0.8, 0.9))
+
+	# Reproducir animación de muerte y luego eliminar (con desvanecimiento).
 	var model := get_node_or_null("EnemyModel")
 	if model != null:
 		_play_model_anim(model, ["Death", "Die", "Dead"])
-	await get_tree().create_timer(1.0).timeout
+	# Desvanecer/encoger para que "desaparezca" con efecto.
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector3(0.1, 0.1, 0.1), 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	await get_tree().create_timer(0.7).timeout
 	if is_instance_valid(self):
 		queue_free()
 
