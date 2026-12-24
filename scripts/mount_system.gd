@@ -346,7 +346,7 @@ func _apply_mount(player: Node3D, mount: Node3D, mounted: bool) -> void:
 		player.global_position = seat.global_position
 		player.rotation.y = _mount_yaw(mount)
 		if player.is_local_player:
-			play_sound("mount")
+			# Sin sonido al montar (el jugador decide los sonidos de la montura).
 			_show_message(player, "Montaste a %s (E / clic der para bajar)" % _mount_display_name(mount))
 		mount_state_changed.emit(mount, player, true)
 		return
