@@ -284,7 +284,11 @@ func _set_camera_parent_for_mode() -> void:
 		camera.reparent(target_parent, false)
 	# Ajustar la posición local de la cámara según el modo.
 	if _camera_mode == 1:
-		camera.position = Vector3(0.0, 1.5, 0.0)
+		# Posición deseada: detrás del jugador a 3.5 m, a la altura de los ojos.
+		var back_dir := -global_transform.basis.z
+		var desired_world := global_position + back_dir * 3.5 + Vector3(0.0, 1.5, 0.0)
+		if spring_arm != null and is_instance_valid(spring_arm):
+			camera.position = desired_world - spring_arm.global_position
 	else:
 		camera.position = _camera_first_person_pos
 
