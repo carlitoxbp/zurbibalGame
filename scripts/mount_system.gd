@@ -10,8 +10,6 @@ signal mount_state_changed(mount: Node3D, rider: Node3D, mounted: bool)
 # Distancia máxima para montar/desmontar (en metros, medida en horizontal).
 const INTERACT_DISTANCE: float = 2.5
 
-# El jugador recibe daño antes o después que la montura (por defecto, la montura).
-@export var damage_mount_first: bool = true
 # Daño leve al ser desmontado por muerte de la montura.
 @export var dismount_fall_damage: float = 8.0
 # Permitir disparar el arco montado (desactivado por defecto).
@@ -221,21 +219,24 @@ func _explain_mount_failure(player: Node3D, mount: Node3D) -> void:
 	else:
 		_show_message(player, "Acércate más a la montura.")
 
-# Enruta el daño del jugador a la montura si está configurado así.
-# Devuelve el daño que aún debe recibir el jugador.
+# Enruta el daño: la montura recibe el daño y el jugador también.
+# Si la montura murió, el jugador baja automáticamente y recibe
+# solo el daño de bajada (dismount_fall_damage).
 func redirect_player_damage(player: Node3D, amount: float) -> float:
-	if amount <= 0.0 or not damage_mount_first:
+	if amount <= 0.0:
 		return amount
 	var mount: Node3D = player.get("mounted_on") as Node3D
 	if mount == null or not is_instance_valid(mount):
 		return amount
+	# La montura recibe el daño (si tiene el método).
 	if mount.has_method("take_damage"):
 		mount.take_damage(amount)
 	# Si la montura cayó (o fue liberada), el jugador baja y recibe daño leve.
-	if float(mount.get("health")) <= 0.0 or not is_instance_valid(mount.get("rider")):
+	if (("health" in mount and float(mount.get("health")) <= 0.0) or not is_instance_valid(mount.get("rider"))):
 		dismount(player)
 		return dismount_fall_damage
-	return 0.0
+	# Si la montura sigue viva, el jugador también recibe el daño.
+	return amount
 
 # ---------- Red (ENet) ----------
 
