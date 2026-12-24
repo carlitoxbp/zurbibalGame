@@ -92,7 +92,7 @@ var selected_slot: int = 0
 var fish_info: Dictionary = {}
 
 # Referencias.
-@onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
+@onready var camera: Camera3D = $Camera3D
 
 # Indica si el jugador ya fue colocado sobre el terreno.
 var _spawned: bool = false
@@ -108,8 +108,8 @@ var tool_durability: Dictionary = {}
 var player_model_path: String = "res://assets/characterMen/characterMen.glb"
 var _player_model: Node3D = null
 
-# Modo de cámara: 0 = primera persona, 1 = tercera persona (detrás).
-var _camera_mode: int = 0
+# C?mara 1ra/3ra persona.
+var _third_person: bool = false
 var _camera_first_person_pos := Vector3.ZERO
 var _camera_third_person_pos := Vector3(0.0, 2.2, 3.8)
 
@@ -253,47 +253,24 @@ func _is_first_person_only_item(item_id: String) -> bool:
 	return ItemDatabase.is_tool_item(item_id)
 
 func _toggle_camera_mode() -> void:
-	# Montado se mantiene la cámara de tercera persona.
+	# Montado se mantiene siempre la cámara de tercera persona.
 	if mounted_on != null and is_instance_valid(mounted_on):
 		_show_message("La cámara es de tercera persona mientras estás montado.")
 		return
-	# No permitir 3ª persona con herramientas/armas en mano.
+	# No permitir 3ra persona con herramientas/armas en mano.
 	var selected := String(hotbar_slots[selected_slot])
-	if _camera_mode == 0 and _is_first_person_only_item(selected):
-		_show_message("No puedes usar 3ª persona con herramientas o armas en la mano.")
+	if not _third_person and _is_first_person_only_item(selected):
+		_show_message("No puedes usar 3ra persona con herramientas o armas en la mano.")
 		return
-	# Ciclar modo: 0 (1ª persona) -> 1 (3ª persona) -> 0.
-	_camera_mode = (_camera_mode + 1) % 2
-	# Reparentar la cámara según el modo (1ª: hija del jugador; 3ª: hija del SpringArm3D).
-	_set_camera_parent_for_mode()
-	# Debug: info de la cámara en 3ª persona.
-	if _camera_mode == 1 and camera != null:
-		var dbg_arm := get_node_or_null("CameraPivot/SpringArm3D")
-		if dbg_arm != null and dbg_arm is SpringArm3D:
-			print("DEBUG cámara 3ª: pos=", camera.global_position, " rot_y_deg=", rad_to_deg(camera.global_rotation.y), " spring_length=", float(dbg_arm.spring_length))
-	# Mantener visibilidad de linterna/modelos.
-	if _flashlight_model != null and is_instance_valid(_flashlight_model):
-		_flashlight_model.visible = _flashlight_enabled and _camera_mode == 0
-
-# Reparenta la cámara según el modo actual.
-# Modo 0: la cámara pasa a ser hija del jugador (1ª persona).
-# Modo 1: la cámara pasa a ser hija del SpringArm3D (3ª persona, con colisión).
-func _set_camera_parent_for_mode() -> void:
-	var spring_arm: Node3D = get_node_or_null("CameraPivot/SpringArm3D")
-	var target_parent: Node
-	if _camera_mode == 1:
-		target_parent = spring_arm
-	else:
-		target_parent = self
-	if camera == null:
-		return
-	if camera.get_parent() != target_parent:
-		camera.reparent(target_parent, false)
-	# Ajustar la posición local de la cámara según el modo.
-	if _camera_mode == 1:
-		camera.position = Vector3(0.0, 1.5, 0.0)
+	_third_person = not _third_person
+	# Ajustar posición de cámara.
+	if _third_person:
+		camera.position = _camera_third_person_pos
 	else:
 		camera.position = _camera_first_person_pos
+	# Mantener visibilidad de linterna/modelos.
+	if _flashlight_model != null and is_instance_valid(_flashlight_model):
+		_flashlight_model.visible = _flashlight_enabled and not _third_person
 
 func _ready() -> void:
 	is_local_player = not multiplayer.has_multiplayer_peer() or is_multiplayer_authority()
@@ -306,12 +283,8 @@ func _ready() -> void:
 		var hud := get_tree().get_first_node_in_group("hud")
 		var help_open := hud != null and hud.get("_help_panel") != null and (hud.get("_help_panel") as Control).visible
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if help_open else Input.MOUSE_MODE_CAPTURED
-	# Asegurar que en modo 0 (primera persona) la cámara esté hija del jugador.
-	if camera != null and camera.get_parent() != self:
-		camera.reparent(self, false)
-	if camera != null:
-		_camera_first_person_pos = camera.position + Vector3(0.0, -0.05, -0.45)
-		camera.position = _camera_first_person_pos
+	_camera_first_person_pos = camera.position + Vector3(0.0, -0.05, -0.45)
+	camera.position = _camera_first_person_pos
 	_load_player_model()
 	_setup_flashlight()
 	_setup_held_rod()
@@ -390,9 +363,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Rotación horizontal del cuerpo del jugador.
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		# Rotación vertical de la cámara (limitada para evitar giros completos).
-		if camera != null:
-			camera.rotate_x(-event.relative.y * mouse_sensitivity)
-			camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
+		camera.rotate_x(-event.relative.y * mouse_sensitivity)
+		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 
 		# ESC: cerrar crafteo/inventario / cancelar modo estructura / abrir-cerrar menú de pausa.
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -722,9 +694,6 @@ func _slot_display_name(item_id: String) -> String:
 
 # Ataque/minado básico (clic izquierdo).
 func _try_attack() -> void:
-	# Sin cámara no hay origen de raycast.
-	if camera == null:
-		return
 	# Montado no se puede atacar ni minar.
 	if mounted_on != null and is_instance_valid(mounted_on):
 		return
@@ -746,7 +715,7 @@ func _try_attack() -> void:
 	var dir: Vector3 = -camera.global_transform.basis.z
 	# En 3ra persona la cámara está detrás del jugador, así que ampliamos alcance.
 	var range := attack_range
-	if _camera_mode == 1:
+	if _third_person:
 		range = attack_range + camera.position.z + 1.0
 		origin = global_position + Vector3(0, 1.2, 0)
 	var end: Vector3 = origin + dir * range
@@ -1029,8 +998,6 @@ func _try_consume_selected() -> void:
 
 # Coloca una antorcha frente al jugador.
 func _place_torch() -> void:
-	if camera == null:
-		return
 	if get_item_count("antorcha") <= 0:
 		_show_message("No tienes antorchas")
 		return
@@ -1268,8 +1235,6 @@ func get_item_count(item_id: String) -> int:
 
 # Actualiza el color de la mira si hay objetivo en rango.
 func _update_crosshair() -> void:
-	if camera == null:
-		return
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud == null or not hud.has_method("set_crosshair_target"):
 		return
@@ -1279,7 +1244,7 @@ func _update_crosshair() -> void:
 	var origin: Vector3 = camera.global_position
 	var dir: Vector3 = -camera.global_transform.basis.z
 	var range := attack_range
-	if _camera_mode == 1:
+	if _third_person:
 		range = attack_range + camera.position.z + 1.0
 		origin = global_position + Vector3(0, 1.2, 0)
 	var end: Vector3 = origin + dir * range
@@ -1647,8 +1612,6 @@ func _reset_bow_draw_visual() -> void:
 	_held_weapon_model.position = Vector3(0.35, -0.35, -0.7)
 
 func _release_bow_shot() -> void:
-	if camera == null:
-		return
 	if not _bow_charging:
 		return
 	_bow_charging = false
@@ -1938,11 +1901,11 @@ func _update_held_weapon_model(selected: String) -> void:
 	if camera == null:
 		return
 	# Si equipa herramienta/arma y está en 3ra persona, volver a 1ra.
-	if _is_first_person_only_item(selected) and _camera_mode == 1:
-		_camera_mode = 0
-		_set_camera_parent_for_mode()
+	if _is_first_person_only_item(selected) and _third_person:
+		_third_person = false
+		camera.position = _camera_first_person_pos
 		if _flashlight_model != null and is_instance_valid(_flashlight_model):
-			_flashlight_model.visible = _flashlight_enabled and _camera_mode == 0
+			_flashlight_model.visible = _flashlight_enabled and not _third_person
 		_show_message("Con herramientas o armas solo puedes usar 1ra persona.")
 	# Si ya está el modelo correcto, nada.
 	if selected == _held_weapon_item and _held_weapon_model != null and is_instance_valid(_held_weapon_model):
@@ -2049,4 +2012,4 @@ func _set_flashlight(enabled: bool) -> void:
 	if _flashlight != null:
 		_flashlight.visible = enabled
 	if _flashlight_model != null:
-		_flashlight_model.visible = enabled and _camera_mode == 0
+		_flashlight_model.visible = enabled and not _third_person
