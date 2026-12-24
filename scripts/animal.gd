@@ -65,7 +65,6 @@ var _resource_timer: float = 0.0
 var _mounted: bool = false
 var _mount_input_dir: Vector3 = Vector3.ZERO
 var _galloping: bool = false
-var _mount_sound_timer: float = 0.0
 
 # Temperamento / comportamiento especial.
 var is_aggressive: bool = false # Lobo: aleatorio (agresivo o dócil)
@@ -552,13 +551,6 @@ func _process_mounted(delta: float) -> void:
 	if Input.is_action_just_pressed("jump") and is_on_floor():
 		velocity.y = mount_jump_velocity
 
-	# Sonido rítmico de cascos / galope.
-	_mount_sound_timer -= delta
-	if Vector2(velocity.x, velocity.z).length() > 1.0 and _mount_sound_timer <= 0.0:
-		_mount_sound_timer = 0.28 if _galloping else 0.48
-		if ms != null:
-			ms.play_sound("gallop" if _galloping else "hoof")
-
 # Devuelve el gestor de monturas (autoload).
 func _mount_system() -> Node:
 	return get_node_or_null("/root/MountSystem")
@@ -849,7 +841,6 @@ func set_mounted(mounted: bool, rider_node: Node3D = null) -> void:
 	rider = rider_node if mounted else null
 	_mount_input_dir = Vector3.ZERO
 	_galloping = false
-	_mount_sound_timer = 0.0
 	if not mounted:
 		velocity.x = 0.0
 		velocity.z = 0.0

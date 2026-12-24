@@ -15,7 +15,6 @@ var _saved_mount_link: int = 0
 
 var _yaw: float = 0.0
 var _bob_time: float = 0.0
-var _row_sound_timer: float = 0.0
 var _boat_model: Node3D = null
 var _seat_base_y: float = 0.55
 
@@ -96,12 +95,6 @@ func _physics_process(delta: float) -> void:
 	if _is_water_at(target.x, target.z):
 		target.y = float(WorldGenerator.SEA_LEVEL) - 0.2
 		global_position = target
-		_row_sound_timer -= delta
-		if absf(throttle) > 0.1 and _row_sound_timer <= 0.0:
-			_row_sound_timer = 0.55
-			var ms := _mount_system()
-			if ms != null:
-				ms.play_sound("row")
 
 # Comprueba si la columna de terreno está bajo el nivel del mar.
 func _is_water_at(x: float, z: float) -> bool:

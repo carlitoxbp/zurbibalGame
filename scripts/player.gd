@@ -11,15 +11,10 @@ var mounted_on: Node3D = null
 # Compatibilidad con sistemas antiguos que leen estas variables.
 var mounted_boat: Node = null
 var mounted_animal: Node3D = null
-# Desfase de cámara respecto al frente de la montura (ratón libre).
-var _mount_camera_yaw: float = 0.0
 # Copia de seguridad del estado previo al montaje (para restaurarlo al bajar).
 var _mount_saved_model_parent: Node = null
 var _mount_saved_model_transform: Transform3D = Transform3D.IDENTITY
 var _mount_saved_model_visible: bool = true
-var _mount_saved_third_person: bool = false
-var _mount_saved_camera_pos: Vector3 = Vector3.ZERO
-var _mount_saved_camera_rot_x: float = 0.0
 var _mount_saved_held_weapon_visible: bool = false
 var _mount_saved_held_rod_visible: bool = false
 
@@ -362,13 +357,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_hotbar_slot((selected_slot + 1) % INV.HOTBAR_SIZE)
 	# Rotación de cámara con movimiento del ratón.
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if mounted_on != null and is_instance_valid(mounted_on):
-			# Montado: giro libre alrededor de la montura (sin mover su dirección).
-			_mount_camera_yaw = wrapf(_mount_camera_yaw - event.relative.x * mouse_sensitivity, -PI, PI)
-			rotation.y = _mount_yaw(mounted_on) + _mount_camera_yaw
-		else:
-			# Rotación horizontal del cuerpo del jugador.
-			rotate_y(-event.relative.x * mouse_sensitivity)
+		# Montado se mantiene la cámara en primera persona (giro normal del ratón).
+		# Rotación horizontal del cuerpo del jugador.
+		rotate_y(-event.relative.x * mouse_sensitivity)
 		# Rotación vertical de la cámara (limitada para evitar giros completos).
 		camera.rotate_x(-event.relative.y * mouse_sensitivity)
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
@@ -507,9 +498,6 @@ func _can_use_bow_mounted() -> bool:
 
 func _mount_system() -> Node:
 	return get_node_or_null("/root/MountSystem")
-
-func _mount_yaw(mount: Node3D) -> float:
-	return mount.global_transform.basis.get_euler().y
 
 # Cancela la carga del arco (usado al montar).
 func cancel_bow_charge() -> void:
@@ -1482,7 +1470,7 @@ func _update_mounted_follow(delta: float) -> void:
 			ms.dismount(self)
 		return
 	global_position = seat.global_position
-	rotation.y = _mount_yaw(mount) + _mount_camera_yaw
+	# En primera persona el jugador rota con el ratón (comportamiento normal).
 	# Galopar consume stamina del jugador igual que correr.
 	var galloping := bool(mount.get("_galloping")) if "_galloping" in mount else false
 	_update_survival(delta, galloping)

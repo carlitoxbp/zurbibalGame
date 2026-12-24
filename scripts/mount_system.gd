@@ -287,7 +287,6 @@ func _apply_mount(player: Node3D, mount: Node3D, mounted: bool) -> void:
 		return
 	var model: Node3D = player.get("_player_model") as Node3D
 	var col: CollisionShape3D = player.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	var cam: Camera3D = player.get_node_or_null("Camera3D") as Camera3D
 
 	if mounted:
 		if player.get("mounted_on") == mount:
@@ -334,15 +333,7 @@ func _apply_mount(player: Node3D, mount: Node3D, mounted: bool) -> void:
 			player.set("_mount_saved_held_rod_visible", rod.visible)
 			rod.visible = false
 
-		# Cámara en tercera persona siguiendo a la montura, con giro libre de ratón.
-		if cam != null:
-			player.set("_mount_saved_third_person", bool(player.get("_third_person")))
-			player.set("_mount_saved_camera_pos", cam.position)
-			player.set("_mount_saved_camera_rot_x", cam.rotation.x)
-			player.set("_third_person", true)
-			player.set("_mount_camera_yaw", 0.0)
-			cam.position = Vector3(0.0, 1.65, 3.4)
-			cam.rotation.x = deg_to_rad(-10.0)
+		# Cámara: se mantiene en primera persona (no se cambia al montar).
 		player.global_position = seat.global_position
 		player.rotation.y = _mount_yaw(mount)
 		if player.is_local_player:
@@ -386,17 +377,8 @@ func _apply_mount(player: Node3D, mount: Node3D, mounted: bool) -> void:
 	player.set("mounted_on", null)
 	player.set("mounted_animal", null)
 	player.set("mounted_boat", null)
-	player.set("_mount_camera_yaw", 0.0)
 	if col != null:
 		col.disabled = false
-	if cam != null:
-		if player.get("_mount_saved_third_person") != null:
-			player.set("_third_person", bool(player.get("_mount_saved_third_person")))
-		var saved_cam_pos: Variant = player.get("_mount_saved_camera_pos")
-		if saved_cam_pos is Vector3:
-			cam.position = saved_cam_pos
-		if player.get("_mount_saved_camera_rot_x") != null:
-			cam.rotation.x = float(player.get("_mount_saved_camera_rot_x"))
 	player.velocity = Vector3.ZERO
 	player.global_position = safe_pos
 	if player.is_local_player:
