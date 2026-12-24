@@ -267,7 +267,7 @@ func _toggle_camera_mode() -> void:
 	# Reparentar la cámara según el modo (1ª: hija del jugador; 3ª: hija del SpringArm3D).
 	_set_camera_parent_for_mode()
 	# Debug: info de la cámara en 3ª persona.
-	if _camera_mode == 1:
+	if _camera_mode == 1 and camera != null:
 		var dbg_arm := get_node_or_null("CameraPivot/SpringArm3D")
 		if dbg_arm != null and dbg_arm is SpringArm3D:
 			print("DEBUG cámara 3ª: pos=", camera.global_position, " rot_y_deg=", rad_to_deg(camera.global_rotation.y), " spring_length=", float(dbg_arm.spring_length))
@@ -285,7 +285,9 @@ func _set_camera_parent_for_mode() -> void:
 		target_parent = spring_arm
 	else:
 		target_parent = self
-	if camera != null and camera.get_parent() != target_parent:
+	if camera == null:
+		return
+	if camera.get_parent() != target_parent:
 		camera.reparent(target_parent, false)
 	# Ajustar la posición local de la cámara según el modo.
 	if _camera_mode == 1:
@@ -307,8 +309,9 @@ func _ready() -> void:
 	# Asegurar que en modo 0 (primera persona) la cámara esté hija del jugador.
 	if camera != null and camera.get_parent() != self:
 		camera.reparent(self, false)
-	_camera_first_person_pos = camera.position + Vector3(0.0, -0.05, -0.45)
-	camera.position = _camera_first_person_pos
+	if camera != null:
+		_camera_first_person_pos = camera.position + Vector3(0.0, -0.05, -0.45)
+		camera.position = _camera_first_person_pos
 	_load_player_model()
 	_setup_flashlight()
 	_setup_held_rod()
