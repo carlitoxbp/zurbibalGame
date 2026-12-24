@@ -30,8 +30,13 @@ script = ExtResource("1_player")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
 shape = SubResource("CapsuleShape3D_player")
 
-; Cámara en primera persona (a la altura de los ojos).
-[node name="Camera3D" type="Camera3D" parent="."]
+; SpringArm3D usado en modo 3ª persona para que la cámara no atraviese paredes.
+[node name="SpringArm3D" type="SpringArm3D" parent="."]
+target = NodePath("..")
+spring_length = 3.5
+
+; Cámara (hija del SpringArm3D; en 1ª persona se reubica al jugador).
+[node name="Camera3D" type="Camera3D" parent="SpringArm3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 current = true
 
