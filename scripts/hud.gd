@@ -47,7 +47,21 @@ var _console_panel: PanelContainer = null
 var _console_output: RichTextLabel = null
 var _console_input: LineEdit = null
 var _console_open: bool = false
-var _hovered_inventory_item: String = "" 
+# Estado del autocompletado con Tab.
+var _completion_matches: Array[String] = []
+var _completion_index: int = -1
+var _completion_last_text: String = ""
+var _completion_token_start: int = -1
+var _completion_prefix: String = ""
+var _suppress_completion_reset: bool = false
+# Fuentes reales de items y mobs (evita listas desincronizadas).
+const CONSOLE_COMMANDS: Array[String] = ["/give", "/heal", "/help", "/spawn", "/time", "/village"]
+const ANIMAL_SCRIPT = preload("res://scripts/animal.gd")
+const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
+const FISH_DATA_SCRIPT = preload("res://scripts/fish_data.gd")
+var _spawn_types: Array[String] = []
+var _give_items: Array[String] = []
+var _hovered_inventory_item: String = ""
 
 # Inventario (UI estilo Minecraft gestionada por InventoryUI).
 @onready var inventory_panel: PanelContainer = $InventoryPanel
@@ -166,12 +180,11 @@ func _setup_help_dialog() -> void:
 - Y: liberar mascota
 - Esc: pausa/cerrar menus
 
-Chat / comandos (Enter para abrir):
+Chat / comandos (Enter para abrir, Tab autocompleta comandos/items/mobs):
 - /help
-- /time
-- /time set day|night
-- /spawn zombie|skeleton|slime
-- /give <item> [cantidad] [jugador]
+- /time [set day|night]
+- /spawn <animal|mob> (Tab lista todos)
+- /give <item> [cantidad] (Tab lista todos)
 """
 	v.add_child(body)
 
@@ -218,7 +231,7 @@ func _setup_console() -> void:
 	_console_panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "Chat / Comandos (Enter enviar, Esc cerrar)"
+	title.text = "Chat / Comandos (Tab autocompletar, Enter enviar, Esc cerrar)"
 	vbox.add_child(title)
 
 	_console_output = RichTextLabel.new()
@@ -228,19 +241,183 @@ func _setup_console() -> void:
 	vbox.add_child(_console_output)
 
 	_console_input = LineEdit.new()
-	_console_input.placeholder_text = "Escribe comando: /spawn dragon_boss"
+	_console_input.placeholder_text = "Escribe comando: /spawn dragon_boss  (Tab autocompleta)"
 	_console_input.text_submitted.connect(_on_console_submitted)
+	_console_input.text_changed.connect(_on_console_text_changed)
 	_console_input.gui_input.connect(_on_console_input_gui)
 	vbox.add_child(_console_input)
 
-	_log_console("Comandos: /spawn [slime|zombie|skeleton|boss_slime|dragon_boss|lobo|cerdo|oveja|gallina|caballo|tiburon|delfin|pez|mantaraya|ballena]  /give <item> <cantidad>  /heal")
+	_build_console_catalogs()
+	_log_console("Comandos: /give, /spawn, /time, /heal, /village, /help | Tab autocompleta comandos, items y mobs")
+
+# Construye listas de autocompletado desde las definiciones reales del juego.
+func _build_console_catalogs() -> void:
+	_spawn_types.clear()
+	for key in ANIMAL_SCRIPT.MODELS.keys():
+		_spawn_types.append(String(key))
+	for key in ENEMY_SCRIPT.MODELS.keys():
+		_spawn_types.append(String(key))
+	_spawn_types.sort()
+
+	_give_items.clear()
+	for key in ItemDatabase.ITEMS.keys():
+		_give_items.append(String(key))
+	# Peces capturados (pez_<id>), generados dinámicamente desde FishData.
+	for biome in FISH_DATA_SCRIPT.FISH_BY_BIOME.values():
+		for fish in biome:
+			var fid := String(fish.get("id", ""))
+			if fid != "":
+				_give_items.append("pez_" + fid)
+	_give_items.sort()
+
+func _on_console_text_changed(_new_text: String) -> void:
+	if not _suppress_completion_reset:
+		_reset_console_completion()
+
+func _reset_console_completion() -> void:
+	_completion_matches.clear()
+	_completion_index = -1
+	_completion_last_text = ""
+	_completion_token_start = -1
+	_completion_prefix = ""
 
 func _on_console_input_gui(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE:
+		if event.keycode == KEY_TAB:
+			_accept_console_tab(event.shift_pressed)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE:
 			if _console_open:
 				toggle_console()
 			get_viewport().set_input_as_handled()
+
+# Autocompleta el comando, item o mob bajo el cursor con Tab / Shift+Tab.
+func _accept_console_tab(backwards: bool = false) -> void:
+	if _console_input == null or not _console_open:
+		return
+	var line := _console_input.text
+	var caret := clampi(_console_input.caret_column, 0, line.length())
+	var before := line.substr(0, caret)
+	var after := line.substr(caret)
+
+	# Limite del token actual (separado por espacios).
+	var token_start := caret
+	while token_start > 0 and not _is_space_char(before[token_start - 1]):
+		token_start -= 1
+	var token_end := caret
+	while token_end < after.length() and not _is_space_char(after[token_end]):
+		token_end += 1
+	var prefix := before.substr(token_start)
+	var tokens_before := before.substr(0, token_start).split(" ", false)
+	var arg_index := tokens_before.size()
+	var command := String(tokens_before[0]).to_lower() if tokens_before.size() > 0 else ""
+	var prefix_low := prefix.to_lower()
+
+	# Si ya estamos ciclando las mismas coincidencias, avanzar a la siguiente.
+	var cycling := _completion_matches.size() > 1 \
+		and line == _completion_last_text \
+		and token_start == _completion_token_start \
+		and prefix_low == _completion_prefix
+	var matches: Array[String] = []
+	var replacement := ""
+	var show_options := false
+
+	if cycling:
+		matches = _completion_matches
+		_completion_index = (_completion_index + (-1 if backwards else 1)) % matches.size()
+		replacement = matches[_completion_index]
+		_completion_prefix = replacement.to_lower()
+		_completion_token_start = token_start
+	else:
+		matches = _get_console_completions(command, arg_index, tokens_before, prefix_low)
+		if matches.is_empty():
+			_reset_console_completion()
+			return
+		if matches.size() == 1:
+			replacement = matches[0]
+			_completion_matches.clear()
+			_completion_index = -1
+		else:
+			# Completar prefijo comun primero; si no avanza, mostrar opciones y ciclar.
+			var common := _common_prefix(matches)
+			show_options = true
+			_completion_matches = matches
+			_completion_prefix = prefix_low
+			_completion_token_start = token_start
+			if common.length() > prefix_low.length():
+				replacement = common
+				_completion_prefix = common.to_lower()
+				_completion_index = -1
+			else:
+				_completion_index = matches.size() - 1 if backwards else 0
+				replacement = matches[_completion_index]
+				_completion_prefix = replacement.to_lower()
+
+	# Reemplazar solo el token bajo el cursor, conservando el resto de la linea.
+	var after_token := after.substr(token_end - caret)
+	var new_text := before.substr(0, token_start) + replacement + after_token
+	var new_caret := token_start + replacement.length()
+	if after == "" and matches.size() == 1:
+		new_text += " "
+		new_caret += 1
+		_completion_matches.clear()
+		_completion_index = -1
+
+	_suppress_completion_reset = true
+	_console_input.text = new_text
+	_console_input.caret_column = new_caret
+	_suppress_completion_reset = false
+
+	_completion_last_text = new_text
+	if show_options:
+		_show_completion_options(matches)
+
+func _get_console_completions(command: String, arg_index: int, tokens_before: Array, prefix: String) -> Array[String]:
+	var pool: Array[String] = []
+	match arg_index:
+		0:
+			pool = CONSOLE_COMMANDS
+		1:
+			match command:
+				"/spawn":
+					pool = _spawn_types
+				"/give":
+					pool = _give_items
+				"/time":
+					pool = ["day", "night", "set"]
+		2:
+			if command == "/time" and tokens_before.size() >= 2 and String(tokens_before[1]).to_lower() == "set":
+				pool = ["day", "night"]
+	var out: Array[String] = []
+	for entry in pool:
+		if prefix == "" or entry.to_lower().begins_with(prefix):
+			out.append(entry)
+	return out
+
+func _is_space_char(ch: String) -> bool:
+	return ch == " " or ch == "\t"
+
+func _common_prefix(values: Array[String]) -> String:
+	if values.is_empty():
+		return ""
+	var common := values[0].to_lower()
+	for v in values:
+		var s := String(v).to_lower()
+		var i := 0
+		while i < common.length() and i < s.length() and common[i] == s[i]:
+			i += 1
+		common = common.substr(0, i)
+		if common == "":
+			break
+	return common
+
+func _show_completion_options(matches: Array[String]) -> void:
+	var limit := mini(matches.size(), 18)
+	var preview := matches.slice(0, limit)
+	var msg := "Opciones: " + ", ".join(preview)
+	if matches.size() > limit:
+		msg += " ... (%d en total)" % matches.size()
+	_log_console(msg)
 
 func toggle_console() -> void:
 	if _console_panel == null:
@@ -252,6 +429,7 @@ func toggle_console() -> void:
 		if _console_input != null:
 			_console_input.grab_focus()
 	else:
+		_reset_console_completion()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func is_console_open() -> bool:
@@ -263,6 +441,7 @@ func _on_console_submitted(text: String) -> void:
 		return
 	_log_console("> " + cmd)
 	_execute_console_command(cmd)
+	_reset_console_completion()
 	if _console_input != null:
 		_console_input.text = ""
 		_console_input.grab_focus()
@@ -286,8 +465,10 @@ func _execute_console_command(cmd: String) -> void:
 			_cmd_heal()
 		"/village":
 			_cmd_village()
+		"/time":
+			_cmd_time(parts)
 		"/help":
-			_log_console("Comandos: /spawn [...]  /give <item> <cantidad>  /heal  /village")
+			_log_console("Comandos: /give <item> [cantidad]  /spawn <tipo>  /time [set day|night]  /heal  /village  (Tab autocompleta)")
 		_:
 			_log_console("Comando desconocido. Usa /help")
 
@@ -303,7 +484,11 @@ func _cmd_spawn(parts: Array) -> void:
 	var pos: Vector3 = (player as Node3D).global_position + (-((player as Node3D).global_transform.basis.z) * 4.0)
 	pos.y += 1.0
 
-	var animals := ["lobo", "cerdo", "oveja", "gallina", "caballo", "vaca", "llama", "burro", "tiburon", "delfin", "pez", "pez2", "pez3", "mantaraya", "ballena"]
+	if _spawn_types.is_empty():
+		_build_console_catalogs()
+	var animals: Array[String] = []
+	for key in ANIMAL_SCRIPT.MODELS.keys():
+		animals.append(String(key))
 	if kind in animals:
 		var scene := load("res://scenes/Animal.tscn")
 		if scene == null:
@@ -316,7 +501,9 @@ func _cmd_spawn(parts: Array) -> void:
 		_log_console("Animal spawneado: " + kind)
 		return
 
-	var enemies := ["slime", "zombie", "skeleton", "boss_slime", "dragon_boss"]
+	var enemies: Array[String] = []
+	for key in ENEMY_SCRIPT.MODELS.keys():
+		enemies.append(String(key))
 	if kind in enemies:
 		var scene2 := load("res://scenes/Enemy.tscn")
 		if scene2 == null:
@@ -331,7 +518,18 @@ func _cmd_spawn(parts: Array) -> void:
 		_log_console("Mob spawneado: " + kind)
 		return
 
-	_log_console("Tipo desconocido: " + kind)
+	var hints: Array[String] = []
+	for t in _spawn_types:
+		if t.begins_with(kind):
+			hints.append(t)
+			if hints.size() >= 8:
+				break
+	var msg := "Tipo desconocido: " + kind
+	if not hints.is_empty():
+		msg += " | Quizás: " + ", ".join(hints)
+	else:
+		msg += " | Usa Tab para ver animales y mobs existentes"
+	_log_console(msg)
 
 func _cmd_give(parts: Array) -> void:
 	if parts.size() < 2:
@@ -344,9 +542,23 @@ func _cmd_give(parts: Array) -> void:
 	if amount <= 0:
 		_log_console("Cantidad inválida. Usa un número mayor a 0.")
 		return
-	# Solo permitir items válidos existentes.
-	if not ItemDatabase.ITEMS.has(item_id):
-		_log_console("Item inválido o mal escrito: %s (no existe en el juego)" % item_id)
+	# Solo permitir items válidos existentes (incluyendo peces capturables).
+	if _give_items.is_empty():
+		_build_console_catalogs()
+	if not ItemDatabase.ITEMS.has(item_id) and not item_id.begins_with("pez_"):
+		var hints: Array[String] = []
+		for id in _give_items:
+			if id.begins_with(item_id):
+				hints.append(id)
+				if hints.size() >= 8:
+					break
+		var msg := "Item inválido o mal escrito: %s (no existe en el juego)" % item_id
+		if not hints.is_empty():
+			msg += " | Quizás: " + ", ".join(hints)
+		_log_console(msg)
+		return
+	if item_id.begins_with("pez_") and not _give_items.has(item_id):
+		_log_console("Pez inválido: %s (usa Tab para ver los peces existentes)" % item_id)
 		return
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
@@ -369,6 +581,34 @@ func _cmd_village() -> void:
 		_log_console("Aldea debug: %s" % ("creada" if ok else "no se pudo crear"))
 	else:
 		_log_console("No se pudo ejecutar /village.")
+
+func _cmd_time(parts: Array) -> void:
+	var cycle := get_tree().get_first_node_in_group("day_night")
+	if cycle == null:
+		_log_console("No hay ciclo de día/noche.")
+		return
+	if parts.size() >= 3 and String(parts[1]).to_lower() == "set":
+		var mode := String(parts[2]).to_lower()
+		match mode:
+			"day", "dia":
+				cycle.set("_angle", 45.0)
+				cycle.set("is_night", false)
+			"night", "noche":
+				cycle.set("_angle", 225.0)
+				cycle.set("is_night", true)
+			_:
+				_log_console("Uso: /time set day|night")
+				return
+		if cycle.has_method("_update_rotation"):
+			cycle._update_rotation()
+		if cycle.has_method("_apply_environment_night"):
+			cycle._apply_environment_night(bool(cycle.get("is_night")))
+		_log_console("Hora cambiada a " + mode + ".")
+		return
+	if cycle.has_method("get_time_text"):
+		_log_console("Hora actual: " + String(cycle.get_time_text()))
+	else:
+		_log_console("Hora desconocida.")
 
 func _cmd_heal() -> void:
 	var player := get_tree().get_first_node_in_group("player")
