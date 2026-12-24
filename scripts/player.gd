@@ -390,8 +390,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Rotación horizontal del cuerpo del jugador.
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		# Rotación vertical de la cámara (limitada para evitar giros completos).
-		camera.rotate_x(-event.relative.y * mouse_sensitivity)
-		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
+		if camera != null:
+			camera.rotate_x(-event.relative.y * mouse_sensitivity)
+			camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 
 		# ESC: cerrar crafteo/inventario / cancelar modo estructura / abrir-cerrar menú de pausa.
 	if event is InputEventKey and event.pressed and not event.echo:
