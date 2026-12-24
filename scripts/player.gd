@@ -92,7 +92,7 @@ var selected_slot: int = 0
 var fish_info: Dictionary = {}
 
 # Referencias.
-@onready var camera: Camera3D = $SpringArm3D/Camera3D
+@onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 
 # Indica si el jugador ya fue colocado sobre el terreno.
 var _spawned: bool = false
@@ -266,6 +266,11 @@ func _toggle_camera_mode() -> void:
 	_camera_mode = (_camera_mode + 1) % 2
 	# Reparentar la cámara según el modo (1ª: hija del jugador; 3ª: hija del SpringArm3D).
 	_set_camera_parent_for_mode()
+	# Debug: info de la cámara en 3ª persona.
+	if _camera_mode == 1:
+		var dbg_arm := get_node_or_null("CameraPivot/SpringArm3D")
+		if dbg_arm != null and dbg_arm is SpringArm3D:
+			print("DEBUG cámara 3ª: pos=", camera.global_position, " rot_y_deg=", rad_to_deg(camera.global_rotation.y), " spring_length=", float(dbg_arm.spring_length))
 	# Mantener visibilidad de linterna/modelos.
 	if _flashlight_model != null and is_instance_valid(_flashlight_model):
 		_flashlight_model.visible = _flashlight_enabled and _camera_mode == 0
@@ -274,7 +279,7 @@ func _toggle_camera_mode() -> void:
 # Modo 0: la cámara pasa a ser hija del jugador (1ª persona).
 # Modo 1: la cámara pasa a ser hija del SpringArm3D (3ª persona, con colisión).
 func _set_camera_parent_for_mode() -> void:
-	var spring_arm: Node3D = get_node_or_null("SpringArm3D")
+	var spring_arm: Node3D = get_node_or_null("CameraPivot/SpringArm3D")
 	var target_parent: Node
 	if _camera_mode == 1:
 		target_parent = spring_arm
@@ -284,11 +289,7 @@ func _set_camera_parent_for_mode() -> void:
 		camera.reparent(target_parent, false)
 	# Ajustar la posición local de la cámara según el modo.
 	if _camera_mode == 1:
-		# Posición deseada: detrás del jugador a 3.5 m, a la altura de los ojos.
-		var back_dir := -global_transform.basis.z
-		var desired_world := global_position + back_dir * 3.5 + Vector3(0.0, 1.5, 0.0)
-		if spring_arm != null and is_instance_valid(spring_arm):
-			camera.position = desired_world - spring_arm.global_position
+		camera.position = Vector3(0.0, 1.5, 0.0)
 	else:
 		camera.position = _camera_first_person_pos
 
