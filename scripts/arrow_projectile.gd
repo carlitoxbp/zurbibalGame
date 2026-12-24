@@ -91,14 +91,15 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 func _on_body_entered(body: Node) -> void:
-	if body == null or body == shooter:
+	var shooter_valid := shooter != null and is_instance_valid(shooter)
+	if body == null or (shooter_valid and body == shooter):
 		return
 	if _stuck:
 		_try_pickup(body)
 		return
 
 	# No golpear al jugador que disparó.
-	if body.is_in_group("player") and shooter != null and shooter.is_in_group("player"):
+	if body.is_in_group("player") and shooter_valid and shooter.is_in_group("player"):
 		return
 
 	# Solo dañar mobs (enemigos/animales). No dañar minerales/arboles/rocas.
@@ -106,7 +107,8 @@ func _on_body_entered(body: Node) -> void:
 	var is_animal := body.is_in_group("animal")
 	if is_enemy or is_animal:
 		if body.has_method("take_damage"):
-			body.take_damage(damage, shooter)
+			var attacker: Node = shooter if shooter_valid else null
+			body.take_damage(damage, attacker)
 		queue_free()
 		return
 
