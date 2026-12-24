@@ -55,6 +55,7 @@ func _process(_delta: float) -> void:
 		_scan_loaded_chunks()
 	_process_pending_cells(2)
 	_process_pending_npc_spawns()
+	_cleanup_far_npcs()
 
 func _try_initial_scan() -> void:
 	_scan_loaded_chunks()
@@ -762,17 +763,42 @@ func _process_pending_npc_spawns() -> void:
 				remaining.append(item)
 				continue
 
-		var role := String(item.get("role", "aldeano"))
-		var npc_name := String(item.get("name", "Aldeano"))
-		var model_path := String(item.get("model_path", ""))
-		var look_at_pos: Vector3 = item.get("look_at", Vector3.INF)
-
 		# Evitar duplicados por rol/posicion.
-		if _npc_already_exists(role, pos):
+		if _npc_already_exists(String(item.get("role", "aldeano")), pos):
 			continue
 
-		_spawn_npc_direct(npc_name, role, model_path, pos + Vector3(0, 0.5, 0), look_at_pos)
+		_spawn_npc_direct(item)
 	_pending_npc_spawns = remaining
+
+# Retira del mundo los NPCs que ya no están cerca del jugador
+# (para ahorrar memoria). Cuando el jugador se acerque de nuevo,
+# el NPC reaparece (su definición vuelve a _pending_npc_spawns).
+func _cleanup_far_npcs() -> void:
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	var nearest: Vector3 = Vector3.INF
+	for p in players:
+		if p is Node3D:
+			nearest = (p as Node3D).global_position
+	var far: Array = []
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n == null or not (n is CharacterBody3D):
+			continue
+		var npc: CharacterBody3D = n
+		var def: Dictionary = npc.village_npc_def
+		if typeof(def) != TYPE_DICTIONARY:
+			continue
+		if nearest.distance_to(npc.global_position) > NPC_DESPAWN_DISTANCE:
+			far.append(n)
+	# Liberar los NPC lejos y devolver sus definiciones a la cola de aparición.
+	for n in far:
+		var npc2: CharacterBody3D = n
+		var def2: Dictionary = npc2.village_npc_def
+		n.queue_free()
+		n.remove_from_group("npc")
+		if not _pending_npc_spawns.has(def2):
+			_pending_npc_spawns.append(def2)
 
 func _npc_already_exists(role: String, pos: Vector3) -> bool:
 	for n in get_tree().get_nodes_in_group("npc"):
@@ -806,17 +832,26 @@ func _spawn_role_npc_for_part(part: Node3D) -> void:
 		"look_at": Vector3.INF
 	})
 
-func _spawn_npc_direct(npc_name: String, role: String, model_path: String, pos: Vector3, look_at_pos: Vector3 = Vector3.INF) -> void:
+# Distancia a la que un NPC se considera "lejos" y se retira del mundo.
+const NPC_DESPAWN_DISTANCE := 25.0
+
+func _spawn_npc_direct(item: Dictionary) -> void:
+	var npc_name := String(item.get("name", "Aldeano"))
+	var role := String(item.get("role", "aldeano"))
+	var model_path := String(item.get("model_path", ""))
+	var pos: Vector3 = Vector3(item.get("pos", Vector3.ZERO)) + Vector3(0, 0.5, 0)
+	var look_at_pos: Variant = item.get("look_at", Vector3.INF)
 	var npc := CharacterBody3D.new()
 	npc.set_script(load("res://scripts/npc.gd"))
 	npc.name = "NPC_%s" % role
 	npc.npc_name = npc_name
 	npc.npc_role = role
 	npc.model_path = model_path
+	npc.village_npc_def = item
 	get_tree().current_scene.add_child(npc)
 	npc.global_position = pos
-	if look_at_pos != Vector3.INF:
-		var target := look_at_pos
+	if look_at_pos is Vector3 and look_at_pos != Vector3.INF:
+		var target: Vector3 = look_at_pos
 		target.y = npc.global_position.y
 		if npc.global_position.distance_to(target) > 0.01:
 			npc.look_at(target, Vector3.UP)

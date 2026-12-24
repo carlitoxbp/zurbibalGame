@@ -6,6 +6,11 @@ extends CharacterBody3D
 @export var npc_role: String = "carpintero" # herrero, carpintero, granjero
 @export var model_path: String = ""
 
+# Definición original del NPC en el generador de aldeas
+# ({pos, role, name, model_path, look_at}). Se usa para reaparecer
+# el NPC cuando el jugador se acerca de nuevo.
+var village_npc_def: Dictionary = {}
+
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _anim_player: AnimationPlayer = null
 var _interact_anim_timer: float = 0.0
