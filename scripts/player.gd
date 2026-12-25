@@ -182,7 +182,63 @@ func _load_player_model() -> void:
 	if camera != null:
 		camera.set_cull_mask_value(2, true)
 
+	# Cargar y fusionar animación de salto (FBX separado).
+	_merge_jump_animation()
+
 	_play_player_anim(["Idle", "idle"]) 
+
+# Carga la animación de salto desde un FBX separado y la añade al AnimationPlayer del modelo.
+func _merge_jump_animation() -> void:
+	if _player_model == null:
+		return
+	var ap := _find_anim_player(_player_model)
+	if ap == null:
+		return
+	# Elegir archivo de salto según el modelo (hombre/mujer).
+	var jump_path := "res://assets/characterMen/Jump.fbx"
+	if player_model_path.to_lower().contains("woman"):
+		jump_path = "res://assets/characterWoman/Jump.fbx"
+	if not ResourceLoader.exists(jump_path):
+		return
+	var scene: PackedScene = load(jump_path)
+	if scene == null:
+		return
+	var temp := scene.instantiate()
+	var src_ap := _find_anim_player(temp)
+	if src_ap == null:
+		temp.free()
+		return
+	# Tomar la animación de salto (o la primera disponible).
+	var anim_list := src_ap.get_animation_list()
+	var chosen := ""
+	for a in anim_list:
+		var al := String(a).to_lower()
+		if al.contains("jump"):
+			chosen = String(a)
+			break
+	if chosen == "" and anim_list.size() > 0:
+		chosen = String(anim_list[0])
+	if chosen == "":
+		temp.free()
+		return
+	var anim: Animation = src_ap.get_animation(chosen)
+	if anim == null:
+		temp.free()
+		return
+	var anim_copy := anim.duplicate(true) as Animation
+	# El salto no debe quedar en loop.
+	anim_copy.loop_mode = Animation.LOOP_NONE
+	# Añadir a la librería por defecto del AnimationPlayer del personaje.
+	var lib: AnimationLibrary = null
+	if ap.has_animation_library(""):
+		lib = ap.get_animation_library("")
+	else:
+		lib = AnimationLibrary.new()
+		ap.add_animation_library("", lib)
+	if lib.has_animation("Jump"):
+		lib.remove_animation("Jump")
+	lib.add_animation("Jump", anim_copy)
+	temp.free()
 
 # Actualiza animaci?n del jugador seg?n movimiento.
 func _update_player_animation(direction: Vector3, wants_run: bool) -> void:
