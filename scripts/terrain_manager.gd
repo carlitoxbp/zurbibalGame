@@ -162,6 +162,8 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
+		# Iluminación normal (PER_PIXEL) para que la linterna/luces afecten al suelo.
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 		mat.roughness = 1.0
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		mesh.surface_set_material(0, mat)

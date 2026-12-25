@@ -117,10 +117,15 @@ var _camera_third_person_pos := Vector3(0.0, 2.2, 3.8)
 
 # Linterna.
 var _flashlight: SpotLight3D = null
+var _flashlight_fill: OmniLight3D = null # Halo tenue alrededor para que el suelo cercano no quede negro.
 var _flashlight_model: Node3D = null
 var _flashlight_enabled: bool = false
 var _flashlight_manual_off: bool = false
+var _flashlight_tween: Tween = null
 const FLASHLIGHT_MODEL_PATH := "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/lantern.gltf"
+# Configuración de la linterna (sin batería).
+const FLASHLIGHT_ENERGY := 4.0
+const FLASHLIGHT_FILL_ENERGY := 0.3
 
 # Modelo de caña de pescar en mano.
 var _held_rod_model: Node3D = null
@@ -1961,20 +1966,72 @@ func _update_held_weapon_model(selected: String) -> void:
 		"hacha_madera", "hacha_piedra":
 			_held_weapon_model.rotation_degrees = Vector3(-35, 200, 0)
 
+# Crea una textura de ruido suave para el proyector de la linterna.
+# Esto evita un círculo perfecto y da un haz más natural/irregular.
+func _make_flashlight_projector_texture() -> Texture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 7
+	noise.frequency = 0.015
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_octaves = 3
+	var tex := NoiseTexture2D.new()
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
+	tex.noise = noise
+	# Rampa de color: centro brillante, bordes suaves (tipo mancha de linterna).
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 0.75, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(0.9, 0.9, 0.9, 1.0),
+		Color(0.35, 0.35, 0.35, 1.0),
+		Color(0.0, 0.0, 0.0, 1.0),
+	])
+	tex.color_ramp = grad
+	return tex
+
 func _setup_flashlight() -> void:
 	if camera == null:
 		return
 
+	# Luz principal: SpotLight3D hijo de la cámara (apunta hacia donde mira el jugador).
 	_flashlight = SpotLight3D.new()
 	_flashlight.name = "Flashlight"
-	_flashlight.light_color = Color(1.0, 0.95, 0.8)
-	_flashlight.light_energy = 8.0
-	_flashlight.spot_range = 55.0
-	_flashlight.spot_angle = 55.0
-	_flashlight.shadow_enabled = false
+	# Color blanco ligeramente cálido.
+	_flashlight.light_color = Color(1.0, 0.97, 0.9)
+	# Energía objetivo (se anima al encender/apagar).
+	_flashlight.light_energy = FLASHLIGHT_ENERGY
+	# Rango y ángulo del cono.
+	_flashlight.spot_range = 15.0
+	_flashlight.spot_angle = 30.0
+	# Atenuación suave para que el suelo reciba luz a distancia razonable.
+	_flashlight.spot_attenuation = 0.8
+	_flashlight.spot_angle_attenuation = 1.2
+	# Sombras activadas para mejor aspecto.
+	_flashlight.shadow_enabled = true
+	# Asegurar que ilumina la capa 1 (terreno, mobs, árboles, etc.).
+	_flashlight.light_cull_mask = 0xFFFFFFFF
 	_flashlight.visible = false
 	camera.add_child(_flashlight)
-	_flashlight.position = Vector3(0.25, -0.35, -0.7)
+	# Posición ligeramente desplazada (simula linterna en mano, no en el centro de la cara).
+	_flashlight.position = Vector3(0.3, -0.2, -0.5)
+
+	# Proyector de ruido suave para que el haz no sea un círculo perfecto.
+	_flashlight.light_projector = _make_flashlight_projector_texture()
+
+	# Halo/relleno tenue alrededor de la cámara para que el jugador no quede totalmente a oscuras.
+	_flashlight_fill = OmniLight3D.new()
+	_flashlight_fill.name = "FlashlightFill"
+	_flashlight_fill.light_color = Color(1.0, 0.97, 0.9)
+	_flashlight_fill.light_energy = FLASHLIGHT_FILL_ENERGY
+	_flashlight_fill.omni_range = 3.0
+	_flashlight_fill.omni_attenuation = 1.2
+	_flashlight_fill.shadow_enabled = false
+	_flashlight_fill.light_cull_mask = 0xFFFFFFFF
+	_flashlight_fill.visible = false
+	camera.add_child(_flashlight_fill)
+	_flashlight_fill.position = Vector3(0.0, -0.1, -0.2)
 
 	# Modelo de linterna (si existe).
 	if ResourceLoader.exists(FLASHLIGHT_MODEL_PATH):
@@ -1983,7 +2040,7 @@ func _setup_flashlight() -> void:
 			_flashlight_model = scene.instantiate()
 			_flashlight_model.name = "FlashlightModel"
 			camera.add_child(_flashlight_model)
-			# Posici?n/rotaci?n para simular que la sostiene en la mano.
+			# Posición/rotación para simular que la sostiene en la mano.
 			_flashlight_model.position = Vector3(0.28, -0.55, -0.55)
 			_flashlight_model.rotation_degrees = Vector3(-10, 20, 0)
 			_flashlight_model.scale = Vector3(0.35, 0.35, 0.35)
@@ -2016,11 +2073,45 @@ func _toggle_flashlight_manual() -> void:
 	_set_flashlight(_flashlight_enabled)
 	_show_message("Linterna: " + ("encendida" if _flashlight_enabled else "apagada"))
 
-# Aplica estado de linterna.
+# Aplica estado de linterna con transición suave (lerp de energía en 0.15s).
 func _set_flashlight(enabled: bool) -> void:
 	_flashlight_enabled = enabled
-	if _flashlight != null:
-		_flashlight.visible = enabled
+	# Cancelar tween anterior si existe.
+	if _flashlight_tween != null and is_instance_valid(_flashlight_tween):
+		_flashlight_tween.kill()
+
+	if enabled:
+		# Encender con transición suave (0 -> energía objetivo).
+		if _flashlight != null:
+			_flashlight.visible = true
+			_flashlight.light_energy = 0.0
+		if _flashlight_fill != null:
+			_flashlight_fill.visible = true
+			_flashlight_fill.light_energy = 0.0
+		_flashlight_tween = create_tween()
+		_flashlight_tween.set_parallel(true)
+		if _flashlight != null:
+			_flashlight_tween.tween_property(_flashlight, "light_energy", FLASHLIGHT_ENERGY, 0.15)
+		if _flashlight_fill != null:
+			_flashlight_tween.tween_property(_flashlight_fill, "light_energy", FLASHLIGHT_FILL_ENERGY, 0.15)
+	else:
+		# Apagar con transición suave y ocultar al final.
+		_flashlight_tween = create_tween()
+		_flashlight_tween.set_parallel(true)
+		if _flashlight != null:
+			_flashlight_tween.tween_property(_flashlight, "light_energy", 0.0, 0.15)
+		if _flashlight_fill != null:
+			_flashlight_tween.tween_property(_flashlight_fill, "light_energy", 0.0, 0.15)
+		_flashlight_tween.set_parallel(false)
+		_flashlight_tween.tween_callback(func():
+			if not _flashlight_enabled:
+				if _flashlight != null:
+					_flashlight.visible = false
+				if _flashlight_fill != null:
+					_flashlight_fill.visible = false
+		)
+
+	# El modelo se muestra/oculta al instante (acompaña el toggle).
 	if _flashlight_model != null:
 		_flashlight_model.visible = enabled and not _third_person
 
