@@ -96,6 +96,7 @@ var fish_info: Dictionary = {}
 
 # Indica si el jugador ya fue colocado sobre el terreno.
 var _spawned: bool = false
+var _spawn_wait_frames: int = 0
 # Invulnerabilidad breve tras recibir daño.
 var _hurt_timer: float = 0.0
 # Cooldown para la animación de recibir daño.
@@ -724,10 +725,16 @@ func _physics_process(delta: float) -> void:
 		# Mientras no haya spawn, no aplicamos gravedad para evitar caer al vacío.
 		return
 
-	# Seguridad: si el jugador cae por debajo del mundo (chunks no listos), reintentar spawn.
-	if global_position.y < -10.0:
+	# Seguridad: si cae al vacio, teletransportar a spawn seguro y recalcular.
+	if global_position.y < -50.0:
 		_spawned = false
 		velocity = Vector3.ZERO
+		var gm := get_tree().get_first_node_in_group("game_manager")
+		if gm != null and "spawn_position" in gm:
+			global_position = Vector3(float(gm.spawn_position.x), 120.0, float(gm.spawn_position.z))
+		else:
+			global_position = Vector3(8.0, 120.0, 8.0)
+		print("[Spawn] jugador cayo al vacio, reubicando para respawn seguro")
 		return
 
 	# Temporizadores.
@@ -1927,26 +1934,89 @@ func _try_spawn() -> void:
 	var chunk_manager := get_tree().get_first_node_in_group("chunk_manager")
 	if chunk_manager == null:
 		return
-	# Esperamos a que el chunk de la posición actual esté cargado (con colisión).
-	if not chunk_manager.has_method("is_chunk_loaded_at"):
-		return
-	if not chunk_manager.is_chunk_loaded_at(global_position):
-		return
-	# Accedemos al generador para calcular la altura de spawn.
 	if not chunk_manager.has_method("get_generator"):
 		return
 	var gen: WorldGenerator = chunk_manager.get_generator()
 	if gen == null:
 		return
 
-	var wx: int = int(floor(global_position.x))
-	var wz: int = int(floor(global_position.z))
-	var surface_y: int = gen.get_height(wx, wz)
-	# Colocamos al jugador un poco por encima de la superficie.
-	global_position = Vector3(global_position.x, float(surface_y + 3), global_position.z)
+	# Elegir una posicion segura en tierra cercana (radio pequeno para que el chunk se cargue).
+	var spawn_xz := _find_safe_spawn_xz(gen, Vector2(global_position.x, global_position.z), 32)
+	# Mover XZ al candidato seguro para que TerrainManager cargue chunks alrededor.
+	global_position.x = spawn_xz.x
+	global_position.z = spawn_xz.y
+
+	# Esperar a que el chunk del spawn este cargado (con colision).
+	_spawn_wait_frames += 1
+	var chunk_loaded: bool = chunk_manager.has_method("is_chunk_loaded_at") and chunk_manager.is_chunk_loaded_at(global_position)
+	if not chunk_loaded:
+		# Mantener al jugador arriba mientras carga el terreno.
+		global_position.y = maxf(global_position.y, 120.0)
+		velocity = Vector3.ZERO
+		# Fallback: si tarda demasiado, hacer spawn igual (la colision llegara pronto).
+		if _spawn_wait_frames < 240:
+			return
+		print("[Spawn] timeout esperando colision, forzando spawn en altura segura")
+
+	var wx: int = int(floor(spawn_xz.x))
+	var wz: int = int(floor(spawn_xz.y))
+	var surface_y: float = float(gen.get_height(wx, wz))
+
+	# Raycast hacia abajo desde arriba para confirmar superficie real (si hay fisica).
+	var ray_y := _raycast_ground_y(Vector3(spawn_xz.x, 120.0, spawn_xz.y))
+	if ray_y > -1000.0:
+		surface_y = maxf(surface_y, ray_y)
+
+	# Colocar al jugador un poco por encima de la superficie.
+	global_position = Vector3(spawn_xz.x, surface_y + 2.0, spawn_xz.y)
 	_spawned = true
 	velocity = Vector3.ZERO
+	print("[Spawn] jugador en ", global_position, " superficie=", surface_y, " semilla_ok=", true)
 	_update_hud()
+
+# Busca una posicion de spawn en tierra cercana (evita oceano).
+func _find_safe_spawn_xz(gen: WorldGenerator, start: Vector2, radius: int) -> Vector2:
+	# Probar centro primero.
+	if _is_safe_spawn_biome(gen, int(floor(start.x)), int(floor(start.y))):
+		return start
+	# Busqueda en espiral/cuadricula alrededor.
+	var step := 8
+	for r in range(step, radius + 1, step):
+		for dz in range(-r, r + 1, step):
+			for dx in range(-r, r + 1, step):
+				if abs(dx) != r and abs(dz) != r:
+					continue
+				var x := int(floor(start.x)) + dx
+				var z := int(floor(start.y)) + dz
+				if _is_safe_spawn_biome(gen, x, z):
+					return Vector2(float(x) + 0.5, float(z) + 0.5)
+	# Fallback: devolver inicio aunque no sea ideal.
+	return start
+
+func _is_safe_spawn_biome(gen: WorldGenerator, wx: int, wz: int) -> bool:
+	var h := gen.get_height(wx, wz)
+	# Evitar agua/oceano (bajo o en nivel del mar).
+	if h <= WorldGenerator.SEA_LEVEL:
+		return false
+	var biome: int = gen.get_biome(wx, wz)
+	if biome == WorldGenerator.Biome.OCEANO:
+		return false
+	return true
+
+# Raycast hacia abajo para obtener altura real del suelo con colision.
+func _raycast_ground_y(from_pos: Vector3) -> float:
+	var space := get_world_3d()
+	if space == null:
+		return -9999.0
+	var state := space.direct_space_state
+	if state == null:
+		return -9999.0
+	var query := PhysicsRayQueryParameters3D.create(from_pos, from_pos + Vector3(0, -220.0, 0))
+	query.exclude = [self]
+	var hit := state.intersect_ray(query)
+	if hit.is_empty():
+		return -9999.0
+	return float((hit["position"] as Vector3).y)
 
 
 var _collision_debug_enabled: bool = false

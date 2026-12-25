@@ -158,6 +158,15 @@ func _is_chunk_wanted(chunk_pos: Vector2i) -> bool:
 	var dz: int = chunk_pos.y - player_chunk.y
 	return (dx * dx + dz * dz) <= render_radius * render_radius
 
+func _unload_chunk(chunk_pos: Vector2i) -> void:
+	if not _chunks.has(chunk_pos):
+		return
+	var entry: Dictionary = _chunks[chunk_pos]
+	var node: Node3D = entry.get("node", null)
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+	_chunks.erase(chunk_pos)
+
 func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 	var chunk_root := Node3D.new()
 	chunk_root.name = "Chunk_%d_%d" % [chunk_pos.x, chunk_pos.y]
@@ -170,7 +179,7 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
-		# Iluminación normal (PER_PIXEL) para que la linterna/luces afecten al suelo.
+		# Iluminacion normal (PER_PIXEL) para que la linterna/luces afecten al suelo.
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 		mat.roughness = 1.0
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
@@ -179,6 +188,27 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 		mi.mesh = mesh
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk_root.add_child(mi)
+
+	# Agua como malla separada (evita z-fighting y permite material propio).
+	var water_arrays = mesh_data.get("water_arrays", null)
+	if water_arrays != null:
+		var wmesh := ArrayMesh.new()
+		wmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, water_arrays)
+		var wmat := StandardMaterial3D.new()
+		wmat.vertex_color_use_as_albedo = true
+		wmat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		wmat.roughness = 0.08
+		wmat.metallic = 0.0
+		wmat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+		wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		wmesh.surface_set_material(0, wmat)
+		var wmi := MeshInstance3D.new()
+		wmi.name = "Water"
+		wmi.mesh = wmesh
+		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chunk_root.add_child(wmi)
 
 	var collision_faces: PackedVector3Array = mesh_data.get("collision_faces", PackedVector3Array())
 	if not collision_faces.is_empty():
@@ -189,17 +219,6 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 		col.shape = shape
 		body.add_child(col)
 		chunk_root.add_child(body)
-
-	_chunks[chunk_pos] = {"node": chunk_root}
-
-func _unload_chunk(chunk_pos: Vector2i) -> void:
-	if not _chunks.has(chunk_pos):
-		return
-	var entry: Dictionary = _chunks[chunk_pos]
-	var node: Node3D = entry.get("node", null)
-	if node != null and is_instance_valid(node):
-		node.queue_free()
-	_chunks.erase(chunk_pos)
 
 # Construye la malla low-poly de un chunk.
 func _build_chunk_mesh(gen: WorldGenerator, chunk_pos: Vector2i) -> Dictionary:
@@ -243,23 +262,30 @@ func _build_chunk_mesh(gen: WorldGenerator, chunk_pos: Vector2i) -> Dictionary:
 				break
 		if has_water:
 			break
+	var water_arrays = null
 	if has_water:
-		_add_water_plane(vertices, normals, colors, indices, origin_x, origin_z, gen)
+		water_arrays = _build_water_plane(gen, origin_x, origin_z)
 
-	if vertices.is_empty():
-		return {"arrays": null, "collision_faces": collision}
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
-	return {"arrays": arrays, "collision_faces": collision}
+	if vertices.is_empty() and water_arrays == null:
+		return {"arrays": null, "collision_faces": collision, "water_arrays": null}
+	var arrays = null
+	if not vertices.is_empty():
+		arrays = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = indices
+	return {"arrays": arrays, "collision_faces": collision, "water_arrays": water_arrays}
 
 func _point(gen: WorldGenerator, origin_x: int, origin_z: int, local_x: float, local_z: float) -> Vector3:
 	var wx := origin_x + int(floor(local_x))
 	var wz := origin_z + int(floor(local_z))
 	var h := float(gen.get_height(wx, wz))
+	# Hundir terreno submarino para evitar z-fighting y "dientes" atravesando el agua.
+	var sea := float(WorldGenerator.SEA_LEVEL)
+	if h <= sea:
+		h = minf(h, sea - 1.2)
 	return Vector3(local_x, h, local_z)
 
 func _add_tri(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, collision: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, gen: WorldGenerator, origin_x: int, origin_z: int) -> void:
@@ -370,21 +396,52 @@ func _add_tri_raw(vertices: PackedVector3Array, normals: PackedVector3Array, col
 	collision.append(b)
 	collision.append(c)
 
-func _add_water_plane(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, origin_x: int, origin_z: int, _gen: WorldGenerator) -> void:
-	# Plano de agua simple al nivel del mar para todo el chunk (low poly).
-	var y := float(WorldGenerator.SEA_LEVEL)
-	var a := Vector3(0, y, 0)
-	var b := Vector3(CHUNK_SIZE, y, 0)
-	var c := Vector3(CHUNK_SIZE, y, CHUNK_SIZE)
-	var d := Vector3(0, y, CHUNK_SIZE)
-	var color := Color(0.18, 0.45, 0.85, 0.9)
+# Construye el agua del chunk solo donde el terreno esta bajo/igual al nivel del mar.
+# Esto evita cubrir tierra con agua y reduce "islas falsas" por el plano completo.
+func _build_water_plane(gen: WorldGenerator, origin_x: int, origin_z: int) -> Array:
+	var y := float(WorldGenerator.SEA_LEVEL) + 0.12
+	var step: float = float(CHUNK_SIZE) / float(CHUNK_RES)
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var color := Color(0.16, 0.46, 0.86, 0.78)
 	var n := Vector3.UP
-	var base := vertices.size()
-	vertices.append(a); vertices.append(b); vertices.append(c); vertices.append(d)
-	normals.append(n); normals.append(n); normals.append(n); normals.append(n)
-	colors.append(color); colors.append(color); colors.append(color); colors.append(color)
-	indices.append(base); indices.append(base + 1); indices.append(base + 2)
-	indices.append(base); indices.append(base + 2); indices.append(base + 3)
+
+	for z in range(CHUNK_RES):
+		for x in range(CHUNK_RES):
+			var x0 := float(x) * step
+			var z0 := float(z) * step
+			var x1 := x0 + step
+			var z1 := z0 + step
+			# Alturas reales del terreno en las esquinas de la celda.
+			var h00 := gen.get_height(origin_x + int(floor(x0)), origin_z + int(floor(z0)))
+			var h10 := gen.get_height(origin_x + int(floor(x1)), origin_z + int(floor(z0)))
+			var h01 := gen.get_height(origin_x + int(floor(x0)), origin_z + int(floor(z1)))
+			var h11 := gen.get_height(origin_x + int(floor(x1)), origin_z + int(floor(z1)))
+			# Dibujar agua si alguna esquina esta en/bajo nivel del mar.
+			# El terreno por encima del agua la tapara naturalmente en la costa.
+			if mini(mini(h00, h10), mini(h01, h11)) > WorldGenerator.SEA_LEVEL:
+				continue
+			var base := vertices.size()
+			vertices.append(Vector3(x0, y, z0))
+			vertices.append(Vector3(x1, y, z0))
+			vertices.append(Vector3(x1, y, z1))
+			vertices.append(Vector3(x0, y, z1))
+			normals.append(n); normals.append(n); normals.append(n); normals.append(n)
+			colors.append(color); colors.append(color); colors.append(color); colors.append(color)
+			indices.append(base); indices.append(base + 1); indices.append(base + 2)
+			indices.append(base); indices.append(base + 2); indices.append(base + 3)
+
+	if vertices.is_empty():
+		return []
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
 
 # Cambia la semilla y regenera todo el terreno (runtime/cargar partida).
 func set_world_seed(new_seed: int) -> void:
