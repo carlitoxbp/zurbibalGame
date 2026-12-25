@@ -179,15 +179,24 @@ func _apply_visual() -> void:
 	# Intentar cargar modelo 3D.
 	var model_path := _get_model_path()
 	if model_path != "" and ResourceLoader.exists(model_path):
-		var scene: PackedScene = load(model_path)
-		if scene != null:
+		var res := load(model_path)
+		if res is PackedScene:
 			if mesh_instance != null:
 				mesh_instance.visible = false
-			var model := scene.instantiate() as Node3D
+			var model := (res as PackedScene).instantiate() as Node3D
 			if model != null:
 				_visual.add_child(model)
 				_fit_model(model)
 				return
+		elif res is Mesh:
+			# Algunos .obj se importan como Mesh (no PackedScene).
+			if mesh_instance != null:
+				mesh_instance.visible = false
+			var mi := MeshInstance3D.new()
+			mi.mesh = res as Mesh
+			_visual.add_child(mi)
+			_fit_model(mi)
+			return
 
 	# Fallback: esfera/cubo coloreado según item.
 	if mesh_instance != null:

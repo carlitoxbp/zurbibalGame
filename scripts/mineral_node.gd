@@ -47,10 +47,18 @@ func _load_model() -> void:
 	var path: String = MODEL_PATH
 	if not ResourceLoader.exists(path):
 		return
-	var scene: PackedScene = load(path)
-	if scene == null:
+	var res := load(path)
+	var model: Node3D = null
+	if res is PackedScene:
+		model = (res as PackedScene).instantiate() as Node3D
+	elif res is Mesh:
+		var mi := MeshInstance3D.new()
+		mi.mesh = res as Mesh
+		model = mi
+	else:
 		return
-	var model := scene.instantiate()
+	if model == null:
+		return
 	model.name = "Model"
 	add_child(model)
 	# Escala visible para nodo en el mundo (mineable).
