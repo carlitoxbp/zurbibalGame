@@ -21,6 +21,7 @@ var _dragon_timer: float = 0.0
 var _dragon_angle: float = 0.0
 var _dragon_rest_pos: Vector3 = Vector3.ZERO
 var _dragon_fire_timer: float = 0.0
+var _revenge_target: Node3D = null
 
 # Ahogamiento en agua (mobs terrestres).
 var _water_time: float = 0.0
@@ -95,6 +96,14 @@ func _physics_process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player")
 
 	if _player == null:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed)
+		move_and_slide()
+		_update_animation()
+		return
+
+	# Si el jugador esta muerto, no perseguir ni atacar.
+	if ("is_dead" in _player) and bool(_player.is_dead):
 		velocity.x = move_toward(velocity.x, 0.0, move_speed)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed)
 		move_and_slide()
@@ -383,6 +392,11 @@ func _process_dragon(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 
+	# Si el jugador esta muerto, el dragon mata mobs hasta que reviva.
+	if ("is_dead" in _player) and bool(_player.is_dead):
+		_process_dragon_revenge(delta)
+		return
+
 	_dragon_timer -= delta
 	var target_pos := global_position
 	var speed := move_speed
@@ -481,7 +495,98 @@ func _process_dragon(delta: float) -> void:
 		else:
 			velocity = velocity.move_toward(Vector3.ZERO, speed)
 
-# Dispara una bola de fuego hacia el jugador.
+# Modo venganza: cuando el jugador muere, el dragon caza mobs.
+func _process_dragon_revenge(delta: float) -> void:
+	_dragon_fire_timer -= delta
+	_attack_timer = maxf(_attack_timer - delta, 0.0)
+	_attack_anim_timer = maxf(_attack_anim_timer - delta, 0.0)
+
+	var target := _get_revenge_target()
+	if target == null:
+		# Sin mobs: volar suave en circulo.
+		_dragon_angle += delta * 0.5
+		var center := global_position
+		if _player != null and is_instance_valid(_player):
+			center = _player.global_position
+		var idle_pos := center + Vector3(cos(_dragon_angle) * 10.0, 10.0, sin(_dragon_angle) * 10.0)
+		var to_idle := idle_pos - global_position
+		if to_idle.length() > 0.5:
+			velocity = to_idle.normalized() * move_speed * 0.7
+		else:
+			velocity = Vector3.ZERO
+		move_and_slide()
+		_update_animation()
+		return
+
+	var to_target := target.global_position - global_position
+	var dist := to_target.length()
+	var dir := to_target.normalized() if dist > 0.01 else -global_transform.basis.z
+	var flat := Vector3(dir.x, 0, dir.z)
+	if flat.length() > 0.1:
+		_face_to_direction(flat.normalized())
+
+	# Acercarse al mob.
+	if dist > 3.5:
+		velocity = dir * (move_speed * 1.2)
+	else:
+		velocity = velocity.move_toward(Vector3.ZERO, move_speed)
+		if _attack_timer <= 0.0:
+			_attack_timer = 0.6
+			_attack_anim_timer = 0.5
+			if target.has_method("take_damage"):
+				target.take_damage(9999.0, self)
+			elif target.has_method("apply_damage"):
+				target.apply_damage(9999.0)
+
+	# Fuego ocasional hacia el mob.
+	if _dragon_fire_timer <= 0.0 and dist < 20.0:
+		_dragon_fire_timer = 1.2
+		_spawn_dragon_fire_at(target.global_position + Vector3(0, 1.0, 0))
+
+	move_and_slide()
+	_update_animation()
+
+func _get_revenge_target() -> Node3D:
+	if _revenge_target != null and is_instance_valid(_revenge_target):
+		var dying = ("_dying" in _revenge_target) and bool(_revenge_target._dying)
+		if not dying:
+			return _revenge_target
+	_revenge_target = null
+	var best: Node3D = null
+	var best_d := 999999.0
+	for e in get_tree().get_nodes_in_group("enemy"):
+		if e == self or not is_instance_valid(e):
+			continue
+		if not (e is Node3D):
+			continue
+		if ("_dying" in e) and bool(e._dying):
+			continue
+		# Evitar atacar al propio dragon u otros bosses dragon.
+		if ("enemy_type" in e) and String(e.enemy_type) == "dragon_boss":
+			continue
+		var d := global_position.distance_to((e as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = e as Node3D
+	_revenge_target = best
+	return _revenge_target
+
+# Dispara una bola de fuego hacia una posicion objetivo.
+func _spawn_dragon_fire_at(target: Vector3) -> void:
+	var fire_script = load("res://scripts/dragon_fire.gd")
+	if fire_script == null:
+		return
+	var fire := Area3D.new()
+	fire.set_script(fire_script)
+	get_tree().current_scene.add_child(fire)
+	# Configurar despues de add_child para que global_position sea valido.
+	var start_pos := global_position + Vector3(0, 1.5, 0) + (-global_transform.basis.z * 1.5)
+	fire.global_position = start_pos
+	var dir := (target - start_pos).normalized()
+	if dir.length() < 0.01:
+		dir = -global_transform.basis.z
+	fire.direction = dir
+
 func _spawn_dragon_fire() -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
@@ -822,11 +927,13 @@ func _try_attack() -> void:
 		return
 	if _attack_timer > 0.0:
 		return
-	_attack_timer = attack_cooldown
-	_attack_anim_timer = 0.5
-
 	if _player == null or not is_instance_valid(_player):
 		return
+	# No atacar si el jugador ya esta muerto.
+	if ("is_dead" in _player) and bool(_player.is_dead):
+		return
+	_attack_timer = attack_cooldown
+	_attack_anim_timer = 0.5
 
 	var model := get_node_or_null("EnemyModel")
 	if model != null:

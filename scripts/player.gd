@@ -362,6 +362,9 @@ func _retarget_mixamo_jump(anim: Animation, target_ap: AnimationPlayer) -> void:
 func _update_player_animation(direction: Vector3, wants_run: bool) -> void:
 	if _player_model == null:
 		return
+	# Si esta muerto, no sobreescribir la animacion de muerte.
+	if is_dead:
+		return
 	# Prioridad a animaci?n de ataque/golpe.
 	if _attack_anim_timer > 0.0:
 		_play_player_anim(["Punch", "Attack", "Melee", "Swing", "Hit", "punch", "attack"])
@@ -402,6 +405,24 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 		if found != null:
 			return found
 	return null
+
+# Reproduce animacion de muerte una sola vez.
+func _play_death_anim_once() -> void:
+	if _player_model == null:
+		return
+	var ap := _find_anim_player(_player_model)
+	if ap == null:
+		return
+	for anim_name in ["Death", "Die", "Dying", "Dead", "death", "die", "Death_A", "Defeat"]:
+		var resolved := _resolve_anim_name_player(ap, anim_name)
+		if resolved == "":
+			continue
+		# Forzar que no haga loop.
+		var anim := ap.get_animation(resolved)
+		if anim != null:
+			anim.loop_mode = Animation.LOOP_NONE
+		ap.play(resolved)
+		return
 
 func _resolve_anim_name_player(ap: AnimationPlayer, wanted: String) -> String:
 	if wanted == "":
@@ -1328,6 +1349,8 @@ func _die() -> void:
 		return
 	is_dead = true
 	velocity = Vector3.ZERO
+	# Animacion de muerte (una sola vez).
+	_play_death_anim_once()
 	# Si estaba montado, bajar de forma segura antes de morir.
 	var ms := _mount_system()
 	if ms != null and mounted_on != null:
