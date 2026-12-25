@@ -113,7 +113,7 @@ var _player_model: Node3D = null
 # C?mara 1ra/3ra persona.
 var _third_person: bool = false
 var _camera_first_person_pos := Vector3.ZERO
-var _camera_third_person_pos := Vector3(0.0, 2.2, 3.8)
+var _camera_third_person_pos := Vector3(0.0, 2.0, 3.4)
 
 # Linterna.
 var _flashlight: SpotLight3D = null
@@ -443,6 +443,10 @@ func _toggle_camera_mode() -> void:
 		_flashlight_model.visible = _flashlight_enabled and not _third_person
 	if _flashlight_rig != null and is_instance_valid(_flashlight_rig):
 		_flashlight_rig.visible = not _third_person
+	# Ocultar arma/ca?a en 3? persona (evita que se vean como un palo frente a la c?mara).
+	_update_held_rod_visibility()
+	if _held_weapon_model != null and is_instance_valid(_held_weapon_model):
+		_held_weapon_model.visible = not _third_person
 
 func _ready() -> void:
 	is_local_player = not multiplayer.has_multiplayer_peer() or is_multiplayer_authority()
@@ -807,6 +811,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_spawn_walk_trail_vfx(delta, direction)
 	_update_flashlight_rig(delta)
+	_update_third_person_camera()
 	_update_hud()
 
 # Actualiza hambre, stamina y daño por hambre.
@@ -2080,12 +2085,10 @@ func _setup_held_rod() -> void:
 	_held_rod_model.visible = false
 
 func _update_held_rod_visibility() -> void:
-	if _held_rod_model == null:
-		# aún puede actualizar arma
-		pass
 	var selected := String(hotbar_slots[selected_slot])
 	if _held_rod_model != null:
-		_held_rod_model.visible = (selected == "cana_pescar")
+		# En 3? persona no mostrar ca?a/armas en mano (evita "palo" frente a c?mara).
+		_held_rod_model.visible = (selected == "cana_pescar") and not _third_person
 	_update_held_weapon_model(selected)
 
 func _update_held_weapon_model(selected: String) -> void:
@@ -2097,6 +2100,9 @@ func _update_held_weapon_model(selected: String) -> void:
 		camera.position = _camera_first_person_pos
 		if _flashlight_model != null and is_instance_valid(_flashlight_model):
 			_flashlight_model.visible = _flashlight_enabled and not _third_person
+		if _flashlight_rig != null and is_instance_valid(_flashlight_rig):
+			_flashlight_rig.visible = not _third_person
+		_update_held_rod_visibility()
 		_show_message("Con herramientas o armas solo puedes usar 1ra persona.")
 	# Si ya está el modelo correcto, nada.
 	if selected == _held_weapon_item and _held_weapon_model != null and is_instance_valid(_held_weapon_model):
@@ -2118,6 +2124,8 @@ func _update_held_weapon_model(selected: String) -> void:
 	_held_weapon_model = scene.instantiate()
 	_held_weapon_item = selected
 	camera.add_child(_held_weapon_model)
+	# Seguridad: no mostrar en 3? persona.
+	_held_weapon_model.visible = not _third_person
 	# Posición base estilo mano derecha.
 	_held_weapon_model.position = Vector3(0.38, -0.45, -0.75)
 	_held_weapon_model.rotation_degrees = Vector3(-20, 200, 0)
@@ -2142,10 +2150,44 @@ func _update_held_weapon_model(selected: String) -> void:
 		"hacha_madera", "hacha_piedra":
 			_held_weapon_model.rotation_degrees = Vector3(-35, 200, 0)
 
+
+# Ajusta la c?mara en 3? persona y evita atravesar paredes/terreno.
+func _update_third_person_camera() -> void:
+	if camera == null or not _third_person:
+		return
+	# Pivote a la altura de ojos/hombros (local al jugador).
+	var pivot_local := Vector3(0.0, 1.6, 0.0)
+	var desired_local := _camera_third_person_pos
+	# Raycast desde pivote hacia la posici?n deseada.
+	var pivot_global := global_transform * pivot_local
+	var desired_global := global_transform * desired_local
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		camera.position = desired_local
+		return
+	var query := PhysicsRayQueryParameters3D.create(pivot_global, desired_global)
+	query.exclude = [self]
+	query.collision_mask = 1
+	var result := space.intersect_ray(query)
+	if result.is_empty():
+		camera.position = desired_local
+	else:
+		# Acercar la c?mara al punto de colisi?n (margen peque?o).
+		var hit_pos: Vector3 = result.get("position", desired_global)
+		var dir := pivot_global.direction_to(hit_pos)
+		var safe_global := hit_pos - dir * 0.25
+		camera.position = global_transform.affine_inverse() * safe_global
 # Actualiza balanceo (bobbing) e inercia (sway) de la linterna.
 func _update_flashlight_rig(delta: float) -> void:
 	if _flashlight_rig == null:
 		_flashlight_mouse_delta = Vector2.ZERO
+		return
+	# Solo aplicar en 1? persona (en 3? se oculta y no debe moverse).
+	if _third_person:
+		_flashlight_mouse_delta = Vector2.ZERO
+		_flashlight_sway = _flashlight_sway.lerp(Vector2.ZERO, clampf(10.0 * delta, 0.0, 1.0))
+		_flashlight_rig.position = _flashlight_rig.position.lerp(_flashlight_rig_base_pos, clampf(10.0 * delta, 0.0, 1.0))
+		_flashlight_rig.rotation = _flashlight_rig.rotation.lerp(_flashlight_rig_base_rot, clampf(10.0 * delta, 0.0, 1.0))
 		return
 
 	# --- Sway por movimiento de ratón (inercia retardada) ---
