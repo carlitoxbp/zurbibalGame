@@ -38,10 +38,15 @@ const ITEM_MODELS := {
 	"carne_cocida": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/meat_2.glb",
 	"zanahoria": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/carrot_1.glb",
 	"manzana": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/apple_1a.glb",
-	"trigo": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/bread_2a.glb",
+	"trigo": "res://assets/Ultimate Nature Pack by Quaternius/FBX/Wheat.fbx",
 	"pan": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/bread_2b.glb",
 	"cana_pescar": "res://assets/FreshwaterAngler_LowPoly_v1.0/exports/glb/SM_Gear_FishingRod.glb",
 	"antorcha": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/torch.gltf",
+	# Minerales (lingote/barra).
+	"hierro": "res://assets/minerales/FBX.FBX",
+	"oro": "res://assets/minerales/FBX.FBX",
+	"cobre": "res://assets/minerales/FBX.FBX",
+	"diamante": "res://assets/minerales/FBX.FBX",
 	# Herramientas/armas.
 	"espada": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Sword.fbx",
 	"espada_grande": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Sword_Big.fbx",
@@ -56,6 +61,14 @@ const ITEM_MODELS := {
 	"pala_madera": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/shovel.gltf",
 	"pala_piedra": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/shovel.gltf",
 	"pala_hierro": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/shovel.gltf",
+}
+
+# Texturas por mineral (se aplican sobre el modelo de lingote).
+const MINERAL_TEXTURES := {
+	"hierro": "res://assets/minerales/map_iron/Metal052C_4K-PNG_Color.png",
+	"oro": "res://assets/minerales/map_gold/Metal048B_4K-PNG_Color.png",
+	"cobre": "res://assets/minerales/map_cobre/Metal052C_4K-PNG_Color.png",
+	"diamante": "res://assets/minerales/map_diamante/Metal052C_4K-PNG_Color.png",
 }
 
 func _ready() -> void:
@@ -202,8 +215,12 @@ func _fit_model(model: Node3D) -> void:
 		s = 0.35
 	elif item_id in ["espada", "arco", "pico_madera", "pico_piedra", "pico_hierro", "hacha_madera", "hacha_piedra", "pala_madera", "pala_piedra", "pala_hierro", "daga"]:
 		s = 0.4
-	elif item_id in ["hongos", "bayas", "zanahoria", "manzana", "trigo"]:
+	elif item_id in ["hongos", "bayas", "zanahoria", "manzana"]:
 		s = 0.7
+	elif item_id == "trigo":
+		s = 0.35
+	elif item_id in ["hierro", "oro", "cobre", "diamante"]:
+		s = 0.2
 	elif item_id in ["carne_cruda", "carne_cocida"]:
 		s = 0.6
 	elif item_id == "antorcha":
@@ -213,6 +230,34 @@ func _fit_model(model: Node3D) -> void:
 	model.position = Vector3(0, 0.1, 0)
 	model.rotation_degrees = Vector3(0, 0, 0)
 	_visual_base_y = model.position.y
+	# Aplicar textura específica para minerales (mismo modelo, distinto material).
+	_apply_mineral_texture(model)
+
+# Aplica textura/colores según el mineral (mismo modelo de lingote, distinto material).
+func _apply_mineral_texture(node: Node) -> void:
+	if not MINERAL_TEXTURES.has(item_id):
+		return
+	var tex_path: String = String(MINERAL_TEXTURES[item_id])
+	if not ResourceLoader.exists(tex_path):
+		return
+	var tex: Texture2D = load(tex_path)
+	if tex == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.roughness = 0.35
+	mat.metallic = 0.8
+	if item_id == "diamante":
+		mat.metallic = 0.2
+		mat.roughness = 0.1
+		mat.albedo_color = Color(0.7, 0.95, 1.0, 1.0)
+	_apply_material_override(node, mat)
+
+func _apply_material_override(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
+	for child in node.get_children():
+		_apply_material_override(child, mat)
 
 # Construye un cubo pequeño para bloques.
 func _build_block_visual() -> void:
