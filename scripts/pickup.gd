@@ -36,10 +36,13 @@ const ITEM_MODELS := {
 	"hongos": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/mushroom_1a.glb",
 	"carne_cruda": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/meat_1.glb",
 	"carne_cocida": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/meat_2.glb",
+	"carne_dragon": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/meat_3.glb",
 	"zanahoria": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/carrot_1.glb",
 	"manzana": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/apple_1a.glb",
 	"trigo": "res://assets/Ultimate Nature Pack by Quaternius/FBX/Wheat.fbx",
 	"pan": "res://assets/AmiPolyGon_Food_Free_Pack/GLB/bread_2b.glb",
+	"palo": "res://assets/AmiPolyGon_Food_Free_Pack/FBX/stick.obj",
+	"hueso": "res://assets/AmiPolyGon_Food_Free_Pack/FBX/Bone.fbx",
 	"cana_pescar": "res://assets/FreshwaterAngler_LowPoly_v1.0/exports/glb/SM_Gear_FishingRod.glb",
 	"antorcha": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/torch.gltf",
 	# Minerales (lingote/barra).
@@ -207,24 +210,8 @@ func _get_model_path() -> String:
 
 # Escala/centra el modelo para que se vea como drop de Minecraft.
 func _fit_model(model: Node3D) -> void:
-	# Escala por tipo.
-	var s := 0.45
-	if item_id.begins_with("pez_"):
-		s = 0.35
-	elif item_id in ["cana_pescar", "lanza", "espada_grande"]:
-		s = 0.35
-	elif item_id in ["espada", "arco", "pico_madera", "pico_piedra", "pico_hierro", "hacha_madera", "hacha_piedra", "pala_madera", "pala_piedra", "pala_hierro", "daga"]:
-		s = 0.4
-	elif item_id in ["hongos", "bayas", "zanahoria", "manzana"]:
-		s = 0.7
-	elif item_id == "trigo":
-		s = 0.35
-	elif item_id in ["hierro", "oro", "cobre", "diamante"]:
-		s = 0.2
-	elif item_id in ["carne_cruda", "carne_cocida"]:
-		s = 0.6
-	elif item_id == "antorcha":
-		s = 0.5
+	# Mismo tamaño para todos los objetos recojibles (como el trigo) para que sean visibles.
+	var s := 0.35
 	model.scale = Vector3(s, s, s)
 	# Centrar aproximado (levantar un poco).
 	model.position = Vector3(0, 0.1, 0)

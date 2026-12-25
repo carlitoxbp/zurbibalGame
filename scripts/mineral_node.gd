@@ -8,12 +8,15 @@ extends StaticBody3D
 
 var _hits: int = 0
 
-# Rutas de modelos GLTF por tipo de mineral.
-const MODEL_PATHS := {
-	"hierro": "res://assets/KayKit_BlockBits_1.0_FREE/Assets/gltf/stone_with_silver.gltf",
-	"oro": "res://assets/KayKit_BlockBits_1.0_FREE/Assets/gltf/stone_with_gold.gltf",
-	"diamante": "res://assets/KayKit_BlockBits_1.0_FREE/Assets/gltf/stone_dark.gltf",
-	"cobre": "res://assets/KayKit_BlockBits_1.0_FREE/Assets/gltf/stone_with_copper.gltf",
+# Modelo base importado para minerales (lingote/barra).
+const MODEL_PATH := "res://assets/minerales/FBX.FBX"
+
+# Texturas por mineral.
+const MINERAL_TEXTURES := {
+	"hierro": "res://assets/minerales/map_iron/Metal052C_4K-PNG_Color.png",
+	"oro": "res://assets/minerales/map_gold/Metal048B_4K-PNG_Color.png",
+	"cobre": "res://assets/minerales/map_cobre/Metal052C_4K-PNG_Color.png",
+	"diamante": "res://assets/minerales/map_diamante/Metal052C_4K-PNG_Color.png",
 }
 
 func _ready() -> void:
@@ -41,7 +44,7 @@ func _load_model() -> void:
 		if c.name == "Model":
 			c.queue_free()
 
-	var path: String = MODEL_PATHS.get(mineral_type, MODEL_PATHS["hierro"])
+	var path: String = MODEL_PATH
 	if not ResourceLoader.exists(path):
 		return
 	var scene: PackedScene = load(path)
@@ -50,23 +53,34 @@ func _load_model() -> void:
 	var model := scene.instantiate()
 	model.name = "Model"
 	add_child(model)
+	# Escala visible para nodo en el mundo (mineable).
+	model.scale = Vector3(0.35, 0.35, 0.35)
+	model.position = Vector3(0, 0.1, 0)
+	_apply_mineral_texture(model)
 
-	# Ajuste visual para diamante (tinte azulado).
+# Aplica textura según el mineral.
+func _apply_mineral_texture(node: Node) -> void:
+	var tex_path: String = String(MINERAL_TEXTURES.get(mineral_type, ""))
+	if tex_path == "" or not ResourceLoader.exists(tex_path):
+		return
+	var tex: Texture2D = load(tex_path)
+	if tex == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.roughness = 0.35
+	mat.metallic = 0.8
 	if mineral_type == "diamante":
-		_tint_model(model, Color(0.4, 0.9, 1.0, 1.0))
+		mat.metallic = 0.2
+		mat.roughness = 0.1
+		mat.albedo_color = Color(0.7, 0.95, 1.0, 1.0)
+	_apply_material_override(node, mat)
 
-# Aplica un tinte simple a las mallas del modelo.
-func _tint_model(node: Node, color: Color) -> void:
+func _apply_material_override(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
 	for child in node.get_children():
-		if child is MeshInstance3D:
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = color
-			mat.emission_enabled = true
-			mat.emission = color
-			mat.emission_energy_multiplier = 0.2
-			child.material_override = mat
-		if child.get_child_count() > 0:
-			_tint_model(child, color)
+		_apply_material_override(child, mat)
 
 # Permite que el jugador lo "pique" con clic izquierdo.
 func take_damage(_amount: float, attacker: Node = null) -> void:
