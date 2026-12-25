@@ -127,6 +127,18 @@ const FLASHLIGHT_MODEL_PATH := "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets
 const FLASHLIGHT_ENERGY := 4.0
 const FLASHLIGHT_FILL_ENERGY := 0.3
 
+# Rig de linterna (contenedor para balanceo/sway).
+var _flashlight_rig: Node3D = null
+var _flashlight_rig_base_pos: Vector3 = Vector3.ZERO
+var _flashlight_rig_base_rot: Vector3 = Vector3.ZERO
+var _flashlight_bob_time: float = 0.0
+var _flashlight_sway: Vector2 = Vector2.ZERO # x=pitch, y=yaw (radianes)
+var _flashlight_mouse_delta: Vector2 = Vector2.ZERO
+var _flashlight_kick_offset: Vector3 = Vector3.ZERO
+var _flashlight_kick_rot: Vector3 = Vector3.ZERO
+var _flashlight_shake_time: float = 0.0
+var _flashlight_shake_strength: float = 0.0
+
 # Modelo de caña de pescar en mano.
 var _held_rod_model: Node3D = null
 const FISHING_ROD_MODEL_PATH := "res://assets/FreshwaterAngler_LowPoly_v1.0/exports/glb/SM_Gear_FishingRod.glb"
@@ -429,6 +441,8 @@ func _toggle_camera_mode() -> void:
 	# Mantener visibilidad de linterna/modelos.
 	if _flashlight_model != null and is_instance_valid(_flashlight_model):
 		_flashlight_model.visible = _flashlight_enabled and not _third_person
+	if _flashlight_rig != null and is_instance_valid(_flashlight_rig):
+		_flashlight_rig.visible = not _third_person
 
 func _ready() -> void:
 	is_local_player = not multiplayer.has_multiplayer_peer() or is_multiplayer_authority()
@@ -516,13 +530,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_select_hotbar_slot((selected_slot + 1) % INV.HOTBAR_SIZE)
 	# Rotación de cámara con movimiento del ratón.
+	# Rotacion de camara con raton + captura de delta para sway de linterna.
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		# Montado se mantiene la cámara en primera persona (giro normal del ratón).
-		# Rotación horizontal del cuerpo del jugador.
+		# Guardar delta de raton para inercia/sway de la linterna.
+		_flashlight_mouse_delta += event.relative
+		# Montado: giro normal.
 		rotate_y(-event.relative.x * mouse_sensitivity)
-		# Rotación vertical de la cámara (limitada para evitar giros completos).
-		camera.rotate_x(-event.relative.y * mouse_sensitivity)
-		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
+		# Rotacion vertical de la camara (limitada).
+		if camera != null:
+			camera.rotate_x(-event.relative.y * mouse_sensitivity)
+			camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 
 		# ESC: cerrar crafteo/inventario / cancelar modo estructura / abrir-cerrar menú de pausa.
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -789,6 +806,7 @@ func _physics_process(delta: float) -> void:
 	_update_crosshair()
 	move_and_slide()
 	_spawn_walk_trail_vfx(delta, direction)
+	_update_flashlight_rig(delta)
 	_update_hud()
 
 # Actualiza hambre, stamina y daño por hambre.
@@ -863,6 +881,9 @@ func _try_attack() -> void:
 	# Reproducir animación de golpe/puño.
 	_attack_anim_timer = 0.45
 	_play_player_anim(["Punch", "Attack", "Melee", "Swing", "Hit", "punch", "attack"])
+	# Kick de linterna al atacar.
+	_flashlight_kick(0.8)
+	_flashlight_shake(0.008, 0.1)
 
 	# Si apunta a un bloque colocado, romperlo.
 	var placer := get_tree().get_first_node_in_group("block_placer")
@@ -1235,6 +1256,8 @@ func apply_damage(amount: float) -> void:
 		_hurt_anim_timer = 0.4
 		_play_player_anim(["Hurt", "Hurt", "Damage", "Hurt"])
 	# Efecto visual de daño (partículas + flash en HUD).
+	# Shake de linterna al recibir da�o.
+	_flashlight_shake(0.02, 0.15)
 	var vfx := get_node_or_null("/root/VFX")
 	if vfx != null and vfx.has_method("spawn_damage"):
 		vfx.spawn_damage(global_position + Vector3(0, 1.0, 0), Color(0.95, 0.15, 0.15, 1.0))
@@ -1782,6 +1805,8 @@ func _release_bow_shot() -> void:
 		return
 	_bow_charging = false
 	_reset_bow_draw_visual()
+	# Kick de linterna al disparar arco.
+	_flashlight_kick(1.0)
 	if String(hotbar_slots[selected_slot]) != "arco":
 		return
 	if get_item_count("flecha") <= 0:
@@ -2117,6 +2142,79 @@ func _update_held_weapon_model(selected: String) -> void:
 		"hacha_madera", "hacha_piedra":
 			_held_weapon_model.rotation_degrees = Vector3(-35, 200, 0)
 
+# Actualiza balanceo (bobbing) e inercia (sway) de la linterna.
+func _update_flashlight_rig(delta: float) -> void:
+	if _flashlight_rig == null:
+		_flashlight_mouse_delta = Vector2.ZERO
+		return
+
+	# --- Sway por movimiento de ratón (inercia retardada) ---
+	# El ratón mueve la cámara; la linterna se retrasa en sentido opuesto.
+	var target_sway := Vector2.ZERO
+	target_sway.x = clamp(-_flashlight_mouse_delta.y * 0.0015, deg_to_rad(-5.0), deg_to_rad(5.0))
+	target_sway.y = clamp(-_flashlight_mouse_delta.x * 0.0015, deg_to_rad(-5.0), deg_to_rad(5.0))
+	# Suavizado hacia el objetivo.
+	_flashlight_sway = _flashlight_sway.lerp(target_sway, clampf(8.0 * delta, 0.0, 1.0))
+	# Decaer el delta acumulado para que vuelva al centro.
+	_flashlight_mouse_delta = _flashlight_mouse_delta.lerp(Vector2.ZERO, clampf(10.0 * delta, 0.0, 1.0))
+
+	# --- Bobbing al caminar ---
+	var bob_offset := Vector3.ZERO
+	var bob_rot := Vector3.ZERO
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var moving_on_floor := is_on_floor() and horizontal_speed > 0.2 and not is_dead
+	if moving_on_floor:
+		# Frecuencia mayor al correr.
+		var freq := 7.0
+		var amp_y := 0.035
+		var amp_x := 0.025
+		if horizontal_speed > speed + 0.1:
+			freq = 10.5
+			amp_y = 0.05
+			amp_x = 0.04
+		_flashlight_bob_time += delta * freq
+		bob_offset.y = sin(_flashlight_bob_time) * amp_y
+		bob_offset.x = cos(_flashlight_bob_time * 0.5) * amp_x
+		# Ligera rotación para sensación de peso.
+		bob_rot.z = sin(_flashlight_bob_time * 0.5) * deg_to_rad(1.5)
+		bob_rot.x = sin(_flashlight_bob_time) * deg_to_rad(1.0)
+	else:
+		# Quieto/en el aire: volver suavemente al centro.
+		_flashlight_bob_time = lerpf(_flashlight_bob_time, 0.0, clampf(5.0 * delta, 0.0, 1.0))
+
+	# --- Kick (retroceso por ataque/uso) ---
+	_flashlight_kick_offset = _flashlight_kick_offset.lerp(Vector3.ZERO, clampf(10.0 * delta, 0.0, 1.0))
+	_flashlight_kick_rot = _flashlight_kick_rot.lerp(Vector3.ZERO, clampf(10.0 * delta, 0.0, 1.0))
+
+	# --- Shake por golpe/daño recibido ---
+	var shake_offset := Vector3.ZERO
+	if _flashlight_shake_time > 0.0:
+		_flashlight_shake_time -= delta
+		var t := maxf(_flashlight_shake_time, 0.0)
+		shake_offset = Vector3(
+			randf_range(-1.0, 1.0) * _flashlight_shake_strength,
+			randf_range(-1.0, 1.0) * _flashlight_shake_strength,
+			0.0
+		) * t
+	else:
+		_flashlight_shake_strength = 0.0
+
+	# --- Aplicar posición/rotación final (base + bob + sway + kick + shake) ---
+	var target_pos := _flashlight_rig_base_pos + bob_offset + _flashlight_kick_offset + shake_offset
+	var target_rot := _flashlight_rig_base_rot + Vector3(_flashlight_sway.x, _flashlight_sway.y, 0.0) + bob_rot + _flashlight_kick_rot
+	_flashlight_rig.position = _flashlight_rig.position.lerp(target_pos, clampf(12.0 * delta, 0.0, 1.0))
+	_flashlight_rig.rotation = _flashlight_rig.rotation.lerp(target_rot, clampf(12.0 * delta, 0.0, 1.0))
+
+# Aplica un pequeño retroceso/kick a la linterna (ataque/disparo).
+func _flashlight_kick(strength: float = 1.0) -> void:
+	_flashlight_kick_offset = Vector3(0.0, 0.02 * strength, 0.06 * strength)
+	_flashlight_kick_rot = Vector3(deg_to_rad(-4.0 * strength), 0.0, 0.0)
+
+# Aplica un pequeño shake a la linterna (impacto/daño).
+func _flashlight_shake(strength: float = 0.015, duration: float = 0.12) -> void:
+	_flashlight_shake_strength = strength
+	_flashlight_shake_time = duration
+
 # Crea una textura de ruido suave para el proyector de la linterna.
 # Esto evita un círculo perfecto y da un haz más natural/irregular.
 func _make_flashlight_projector_texture() -> Texture2D:
@@ -2146,7 +2244,16 @@ func _setup_flashlight() -> void:
 	if camera == null:
 		return
 
-	# Luz principal: SpotLight3D hijo de la cámara (apunta hacia donde mira el jugador).
+	# Contenedor (rig) para aplicar balanceo/sway sin mover la cámara.
+	_flashlight_rig = Node3D.new()
+	_flashlight_rig.name = "FlashlightRig"
+	camera.add_child(_flashlight_rig)
+	# Posición base del rig (simula linterna en mano).
+	_flashlight_rig.position = Vector3(0.28, -0.35, -0.45)
+	_flashlight_rig_base_pos = _flashlight_rig.position
+	_flashlight_rig_base_rot = _flashlight_rig.rotation
+
+	# Luz principal: SpotLight3D hijo del rig (apunta hacia donde mira el jugador).
 	_flashlight = SpotLight3D.new()
 	_flashlight.name = "Flashlight"
 	# Color blanco ligeramente cálido.
@@ -2164,14 +2271,15 @@ func _setup_flashlight() -> void:
 	# Asegurar que ilumina la capa 1 (terreno, mobs, árboles, etc.).
 	_flashlight.light_cull_mask = 0xFFFFFFFF
 	_flashlight.visible = false
-	camera.add_child(_flashlight)
-	# Posición ligeramente desplazada (simula linterna en mano, no en el centro de la cara).
-	_flashlight.position = Vector3(0.3, -0.2, -0.5)
+	_flashlight_rig.add_child(_flashlight)
+	# Offset local dentro del rig.
+	_flashlight.position = Vector3(0.02, 0.05, -0.05)
 
 	# Proyector de ruido suave para que el haz no sea un círculo perfecto.
 	_flashlight.light_projector = _make_flashlight_projector_texture()
 
 	# Halo/relleno tenue alrededor de la cámara para que el jugador no quede totalmente a oscuras.
+	# (queda como hijo de la cámara, no del rig, para un relleno estable)
 	_flashlight_fill = OmniLight3D.new()
 	_flashlight_fill.name = "FlashlightFill"
 	_flashlight_fill.light_color = Color(1.0, 0.97, 0.9)
@@ -2190,9 +2298,9 @@ func _setup_flashlight() -> void:
 		if scene != null:
 			_flashlight_model = scene.instantiate()
 			_flashlight_model.name = "FlashlightModel"
-			camera.add_child(_flashlight_model)
+			_flashlight_rig.add_child(_flashlight_model)
 			# Posición/rotación para simular que la sostiene en la mano.
-			_flashlight_model.position = Vector3(0.28, -0.55, -0.55)
+			_flashlight_model.position = Vector3(0.0, -0.2, -0.1)
 			_flashlight_model.rotation_degrees = Vector3(-10, 20, 0)
 			_flashlight_model.scale = Vector3(0.35, 0.35, 0.35)
 			_flashlight_model.visible = false
