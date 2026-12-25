@@ -218,8 +218,13 @@ func _get_model_path() -> String:
 
 # Escala/centra el modelo para que se vea como drop de Minecraft.
 func _fit_model(model: Node3D) -> void:
-	# Mismo tamaño para todos los objetos recojibles (como el trigo) para que sean visibles.
+	# Tamaño base (como el trigo) para que sean visibles.
 	var s := 0.35
+	# Minerales un poco más grandes para que se distingan.
+	if item_id in ["hierro", "oro", "cobre"]:
+		s = 0.45
+	elif item_id == "diamante":
+		s = 0.35
 	model.scale = Vector3(s, s, s)
 	# Centrar aproximado (levantar un poco).
 	model.position = Vector3(0, 0.1, 0)
