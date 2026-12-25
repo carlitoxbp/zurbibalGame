@@ -188,11 +188,12 @@ func _load_player_model() -> void:
 	if mesh is MeshInstance3D:
 		mesh.visible = false
 
-	# Mantener modelo en capa visual 2 (para control opcional), pero visible en 1ra persona
-	# para que se vean brazos/animaci?n de golpe.
+	# Modelo en capa visual 2. En 1ra persona se oculta para no ver la cara dentro de la c?mara.
 	_set_model_visual_layer(_player_model, 2)
 	if camera != null:
 		camera.set_cull_mask_value(2, true)
+	# Ocultar cuerpo propio en 1ra persona; visible en 3ra o en jugadores remotos.
+	_player_model.visible = _third_person or not is_local_player
 
 	# Cargar y fusionar animación de salto (FBX separado).
 	_merge_jump_animation()
@@ -442,6 +443,9 @@ func _toggle_camera_mode() -> void:
 		camera.position = _camera_third_person_pos
 	else:
 		camera.position = _camera_first_person_pos
+	# Mostrar modelo del jugador solo en 3ra persona (en 1ra se ve la cara).
+	if _player_model != null and is_instance_valid(_player_model):
+		_player_model.visible = _third_person or not is_local_player
 	# Mantener visibilidad de linterna/modelos.
 	if _flashlight_model != null and is_instance_valid(_flashlight_model):
 		_flashlight_model.visible = _flashlight_enabled and not _third_person
@@ -2102,6 +2106,8 @@ func _update_held_weapon_model(selected: String) -> void:
 	if _is_first_person_only_item(selected) and _third_person:
 		_third_person = false
 		camera.position = _camera_first_person_pos
+		if _player_model != null and is_instance_valid(_player_model):
+			_player_model.visible = _third_person or not is_local_player
 		if _flashlight_model != null and is_instance_valid(_flashlight_model):
 			_flashlight_model.visible = _flashlight_enabled and not _third_person
 		if _flashlight_rig != null and is_instance_valid(_flashlight_rig):
