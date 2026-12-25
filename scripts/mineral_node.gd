@@ -8,7 +8,6 @@ extends StaticBody3D
 
 var _hits: int = 0
 var _label: Label3D = null
-var _icon_sprite: Sprite3D = null
 
 # Modelos por tipo de mineral (nodos generados para picar).
 const MODEL_PATHS := {
@@ -126,19 +125,7 @@ func _setup_label() -> void:
 	_label.visible = false
 	add_child(_label)
 
-	_icon_sprite = Sprite3D.new()
-	_icon_sprite.name = "IconSprite"
-	_icon_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_icon_sprite.no_depth_test = true
-	_icon_sprite.pixel_size = 0.004
-	_icon_sprite.position = Vector3(0, 2.0, 0)
-	_icon_sprite.visible = false
-	var icon_path := String(MINERAL_ICONS.get(mineral_type, ""))
-	if icon_path != "" and ResourceLoader.exists(icon_path):
-		var tex: Texture2D = load(icon_path)
-		if tex != null:
-			_icon_sprite.texture = tex
-	add_child(_icon_sprite)
+	# (Sin icono, solo etiqueta de nombre/vida.)
 
 	_update_label()
 
@@ -158,8 +145,7 @@ func _process(_delta: float) -> void:
 	var near := dist <= 4.5
 	if _label != null:
 		_label.visible = near
-	if _icon_sprite != null:
-		_icon_sprite.visible = near
+
 
 # Permite que el jugador lo "pique" con clic izquierdo.
 func take_damage(_amount: float, attacker: Node = null) -> void:
