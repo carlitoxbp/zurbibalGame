@@ -564,6 +564,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if hud != null and hud.has_method("hide_help_dialog") and hud.get("_help_panel") != null and (hud.get("_help_panel") as Control).visible:
 				hud.hide_help_dialog()
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				get_viewport().set_input_as_handled()
 				return
 			# Cerrar panel de crafteo si está abierto.
 			if hud != null:
@@ -575,24 +576,20 @@ func _unhandled_input(event: InputEvent) -> void:
 						cp.visible = false
 					if not _inventory_open:
 						Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+					get_viewport().set_input_as_handled()
 					return
 			# Cerrar inventario si está abierto.
 			if _inventory_open:
 				_toggle_inventory()
+				get_viewport().set_input_as_handled()
 				return
 			var sb := get_tree().get_first_node_in_group("structure_builder")
 			if sb != null and bool(sb.get("active")):
 				sb.active = false
 				_show_message("Modo estructura cancelado.")
+				get_viewport().set_input_as_handled()
 				return
-			if hud != null and hud.has_method("toggle_pause_menu"):
-				var opened: bool = hud.toggle_pause_menu()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
-			else:
-				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-				else:
-					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			# El menu de pausa lo maneja el HUD (tambien funciona cuando el juego esta pausado).
 		# Alternar c?mara 1ra/3ra persona con F5.
 		if event.keycode == KEY_F5:
 			_toggle_camera_mode()

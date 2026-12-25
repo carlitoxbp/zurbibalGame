@@ -655,6 +655,8 @@ var _mount_prompt_label: Label = null
 func _ready() -> void:
 	# Registramos el HUD en un grupo para que el jugador lo encuentre.
 	add_to_group("hud")
+	# Permitir que el HUD funcione aunque el arbol este pausado.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_ui_icons()
 	# Ocultamos paneles/indicadores al inicio.
 	if fishing_panel != null:
@@ -948,12 +950,61 @@ func _apply_pause_options() -> void:
 	gs.apply_video_settings()
 	gs.save_settings()
 	show_message("Opciones aplicadas.")
+func _is_solo_mode() -> bool:
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and ("is_online" in net) and bool(net.is_online):
+		return false
+	return true
+
+func _set_game_paused(paused: bool) -> void:
+	# Solo pausar en modo solo.
+	if paused and not _is_solo_mode():
+		return
+	get_tree().paused = paused
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			if is_console_open():
+				return
+			# Si esta pausado, ESC cierra el menu.
+			if is_pause_open():
+				var opened := toggle_pause_menu()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
+				get_viewport().set_input_as_handled()
+				return
+			# Si no esta pausado, abrir pausa solo si no hay otros paneles abiertos.
+			var inv := get_node_or_null("InventoryPanel")
+			var craft := get_node_or_null("CraftingPanel")
+			var build := get_node_or_null("BuildPanel")
+			var camp := get_node_or_null("CampfirePanel")
+			var fishing := get_node_or_null("FishingPanel")
+			if inv != null and (inv as Control).visible:
+				return
+			if craft != null and (craft as Control).visible:
+				return
+			if build != null and (build as Control).visible:
+				return
+			if camp != null and (camp as Control).visible:
+				return
+			if fishing != null and (fishing as Control).visible:
+				return
+			var sb := get_tree().get_first_node_in_group("structure_builder")
+			if sb != null and bool(sb.get("active")):
+				return
+			# Dejar que el player maneje primer ESC (cerrar inventario/modos),
+			# pero si llega aqui sin estar pausado, abrir pausa.
+			var opened := toggle_pause_menu()
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
+			get_viewport().set_input_as_handled()
+
 func toggle_pause_menu() -> bool:
 	if pause_panel == null:
 		return false
 	pause_panel.visible = not pause_panel.visible
 	if not pause_panel.visible and _pause_options_panel != null:
 		_pause_options_panel.visible = false
+	_set_game_paused(pause_panel.visible)
 	return pause_panel.visible
 
 func is_pause_open() -> bool:
@@ -964,14 +1015,17 @@ func _on_pause_resume_pressed() -> void:
 		pause_panel.visible = false
 	if _pause_options_panel != null:
 		_pause_options_panel.visible = false
+	_set_game_paused(false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _on_pause_menu_pressed() -> void:
-	# Volver al men? de inicio.
+	# Volver al menu de inicio.
+	_set_game_paused(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
 
 func _on_pause_quit_pressed() -> void:
+	_set_game_paused(false)
 	get_tree().quit()
 
 # Configura iconos/textura de UI (assets importados).
