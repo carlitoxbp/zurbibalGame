@@ -8,15 +8,12 @@ extends StaticBody3D
 
 var _hits: int = 0
 
-# Modelo base importado para minerales (lingote/barra).
-const MODEL_PATH := "res://assets/minerales/FBX.FBX"
-
-# Texturas por mineral.
-const MINERAL_TEXTURES := {
-	"hierro": "res://assets/minerales/map_iron/Metal052C_4K-PNG_Color.png",
-	"oro": "res://assets/minerales/map_gold/Metal048B_4K-PNG_Color.png",
-	"cobre": "res://assets/minerales/map_cobre/Metal052C_4K-PNG_Color.png",
-	"diamante": "res://assets/minerales/map_diamante/Metal052C_4K-PNG_Color.png",
+# Modelos por tipo de mineral (nodos generados para picar).
+const MODEL_PATHS := {
+	"hierro": "res://assets/minerales/map_iron/UI_Iron.fbx",
+	"oro": "res://assets/minerales/map_gold/UI_Gold.fbx",
+	"cobre": "res://assets/minerales/map_cobre/UI_Copper.fbx",
+	"diamante": "res://assets/minerales/map_diamante/crystal_4.fbx",
 }
 
 func _ready() -> void:
@@ -44,8 +41,8 @@ func _load_model() -> void:
 		if c.name == "Model":
 			c.queue_free()
 
-	var path: String = MODEL_PATH
-	if not ResourceLoader.exists(path):
+	var path: String = String(MODEL_PATHS.get(mineral_type, ""))
+	if path == "" or not ResourceLoader.exists(path):
 		return
 	var res := load(path)
 	var model: Node3D = null
@@ -61,34 +58,12 @@ func _load_model() -> void:
 		return
 	model.name = "Model"
 	add_child(model)
-	# Escala visible para nodo en el mundo (mineable).
-	model.scale = Vector3(0.35, 0.35, 0.35)
-	model.position = Vector3(0, 0.1, 0)
-	_apply_mineral_texture(model)
-
-# Aplica textura según el mineral.
-func _apply_mineral_texture(node: Node) -> void:
-	var tex_path: String = String(MINERAL_TEXTURES.get(mineral_type, ""))
-	if tex_path == "" or not ResourceLoader.exists(tex_path):
-		return
-	var tex: Texture2D = load(tex_path)
-	if tex == null:
-		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.roughness = 0.35
-	mat.metallic = 0.8
+	# Escala/posición para nodo mineable en el mundo.
+	var s := 0.35
 	if mineral_type == "diamante":
-		mat.metallic = 0.2
-		mat.roughness = 0.1
-		mat.albedo_color = Color(0.7, 0.95, 1.0, 1.0)
-	_apply_material_override(node, mat)
-
-func _apply_material_override(node: Node, mat: Material) -> void:
-	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = mat
-	for child in node.get_children():
-		_apply_material_override(child, mat)
+		s = 0.45
+	model.scale = Vector3(s, s, s)
+	model.position = Vector3(0, 0.1, 0)
 
 # Permite que el jugador lo "pique" con clic izquierdo.
 func take_damage(_amount: float, attacker: Node = null) -> void:

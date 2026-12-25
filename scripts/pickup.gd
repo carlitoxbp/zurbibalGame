@@ -45,11 +45,11 @@ const ITEM_MODELS := {
 	"hueso": "res://assets/AmiPolyGon_Food_Free_Pack/FBX/Bone.fbx",
 	"cana_pescar": "res://assets/FreshwaterAngler_LowPoly_v1.0/exports/glb/SM_Gear_FishingRod.glb",
 	"antorcha": "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/gltf/torch.gltf",
-	# Minerales (lingote/barra).
+	# Minerales (recojibles/arrojados).
 	"hierro": "res://assets/minerales/FBX.FBX",
 	"oro": "res://assets/minerales/FBX.FBX",
 	"cobre": "res://assets/minerales/FBX.FBX",
-	"diamante": "res://assets/minerales/FBX.FBX",
+	"diamante": "res://assets/minerales/map_diamante/Diamond.obj",
 	# Herramientas/armas.
 	"espada": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Sword.fbx",
 	"espada_grande": "res://assets/Medieval Weapons Pack by Quaternius/FBX/Sword_Big.fbx",
@@ -71,7 +71,6 @@ const MINERAL_TEXTURES := {
 	"hierro": "res://assets/minerales/map_iron/Metal052C_4K-PNG_Color.png",
 	"oro": "res://assets/minerales/map_gold/Metal048B_4K-PNG_Color.png",
 	"cobre": "res://assets/minerales/map_cobre/Metal052C_4K-PNG_Color.png",
-	"diamante": "res://assets/minerales/map_diamante/Metal052C_4K-PNG_Color.png",
 }
 
 func _ready() -> void:
