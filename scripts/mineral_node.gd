@@ -66,9 +66,9 @@ func _load_model() -> void:
 	model.name = "Model"
 	add_child(model)
 	# Escala/posición para nodo mineable en el mundo.
-	var s := 0.75
+	var s := 2.5
 	if mineral_type == "diamante":
-		s = 0.18
+		s = 0.08
 	model.scale = Vector3(s, s, s)
 	model.position = Vector3(0, 0.1, 0)
 	# Aplicar textura correcta (hierro/oro/cobre).

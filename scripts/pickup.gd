@@ -220,11 +220,11 @@ func _get_model_path() -> String:
 func _fit_model(model: Node3D) -> void:
 	# Tamaño base (como el trigo) para que sean visibles.
 	var s := 0.35
-	# Minerales un poco más grandes para que se distingan.
+	# Minerales más grandes para que se distingan.
 	if item_id in ["hierro", "oro", "cobre"]:
-		s = 0.6
+		s = 0.8
 	elif item_id == "diamante":
-		s = 0.25
+		s = 0.4
 	model.scale = Vector3(s, s, s)
 	# Centrar aproximado (levantar un poco).
 	model.position = Vector3(0, 0.1, 0)
