@@ -188,6 +188,7 @@ func _load_player_model() -> void:
 	_play_player_anim(["Idle", "idle"]) 
 
 # Carga la animación de salto desde un FBX separado y la añade al AnimationPlayer del modelo.
+# El FBX (Mixamo) usa huesos/paths distintos al rig del personaje, así que se remapean tracks.
 func _merge_jump_animation() -> void:
 	if _player_model == null:
 		return
@@ -228,6 +229,10 @@ func _merge_jump_animation() -> void:
 	var anim_copy := anim.duplicate(true) as Animation
 	# El salto no debe quedar en loop.
 	anim_copy.loop_mode = Animation.LOOP_NONE
+
+	# Remapear tracks Mixamo -> rig del personaje (CharacterArmature).
+	_retarget_mixamo_jump(anim_copy, ap)
+
 	# Añadir a la librería por defecto del AnimationPlayer del personaje.
 	var lib: AnimationLibrary = null
 	if ap.has_animation_library(""):
@@ -239,6 +244,96 @@ func _merge_jump_animation() -> void:
 		lib.remove_animation("Jump")
 	lib.add_animation("Jump", anim_copy)
 	temp.free()
+
+# Remapea tracks de un anim Mixamo (mixamorig_*) al rig del personaje (KayKit/Quaternius).
+func _retarget_mixamo_jump(anim: Animation, target_ap: AnimationPlayer) -> void:
+	# Detectar ruta del skeleton destino desde una animación existente.
+	var target_skel_path := "RootNode/CharacterArmature/Skeleton3D"
+	var existing := target_ap.get_animation_list()
+	if existing.size() > 0:
+		var sample: Animation = target_ap.get_animation(existing[0])
+		if sample != null and sample.get_track_count() > 0:
+			var p := String(sample.track_get_path(0))
+			var colon := p.find(":")
+			if colon > 0:
+				target_skel_path = p.substr(0, colon)
+
+	# Mapa de huesos Mixamo -> huesos del rig objetivo.
+	var bone_map := {
+		"mixamorig_Hips": "Hips",
+		"mixamorig_Spine": "Abdomen",
+		"mixamorig_Spine1": "Torso",
+		"mixamorig_Spine2": "Chest",
+		"mixamorig_Neck": "Neck",
+		"mixamorig_Head": "Head",
+		"mixamorig_LeftShoulder": "Shoulder.L",
+		"mixamorig_LeftArm": "UpperArm.L",
+		"mixamorig_LeftForeArm": "LowerArm.L",
+		"mixamorig_LeftHand": "Wrist.L",
+		"mixamorig_RightShoulder": "Shoulder.R",
+		"mixamorig_RightArm": "UpperArm.R",
+		"mixamorig_RightForeArm": "LowerArm.R",
+		"mixamorig_RightHand": "Wrist.R",
+		"mixamorig_LeftUpLeg": "UpperLeg.L",
+		"mixamorig_LeftLeg": "LowerLeg.L",
+		"mixamorig_LeftFoot": "Foot.L",
+		"mixamorig_RightUpLeg": "UpperLeg.R",
+		"mixamorig_RightLeg": "LowerLeg.R",
+		"mixamorig_RightFoot": "Foot.R",
+		# Dedos (Mixamo: LeftHandThumb1 -> Thumb1.L)
+		"mixamorig_LeftHandThumb1": "Thumb1.L",
+		"mixamorig_LeftHandThumb2": "Thumb2.L",
+		"mixamorig_LeftHandThumb3": "Thumb3.L",
+		"mixamorig_LeftHandIndex1": "Index1.L",
+		"mixamorig_LeftHandIndex2": "Index2.L",
+		"mixamorig_LeftHandIndex3": "Index3.L",
+		"mixamorig_LeftHandMiddle1": "Middle1.L",
+		"mixamorig_LeftHandMiddle2": "Middle2.L",
+		"mixamorig_LeftHandMiddle3": "Middle3.L",
+		"mixamorig_LeftHandRing1": "Ring1.L",
+		"mixamorig_LeftHandRing2": "Ring2.L",
+		"mixamorig_LeftHandRing3": "Ring3.L",
+		"mixamorig_LeftHandPinky1": "Pinky1.L",
+		"mixamorig_LeftHandPinky2": "Pinky2.L",
+		"mixamorig_LeftHandPinky3": "Pinky3.L",
+		"mixamorig_RightHandThumb1": "Thumb1.R",
+		"mixamorig_RightHandThumb2": "Thumb2.R",
+		"mixamorig_RightHandThumb3": "Thumb3.R",
+		"mixamorig_RightHandIndex1": "Index1.R",
+		"mixamorig_RightHandIndex2": "Index2.R",
+		"mixamorig_RightHandIndex3": "Index3.R",
+		"mixamorig_RightHandMiddle1": "Middle1.R",
+		"mixamorig_RightHandMiddle2": "Middle2.R",
+		"mixamorig_RightHandMiddle3": "Middle3.R",
+		"mixamorig_RightHandRing1": "Ring1.R",
+		"mixamorig_RightHandRing2": "Ring2.R",
+		"mixamorig_RightHandRing3": "Ring3.R",
+		"mixamorig_RightHandPinky1": "Pinky1.R",
+		"mixamorig_RightHandPinky2": "Pinky2.R",
+		"mixamorig_RightHandPinky3": "Pinky3.R",
+	}
+
+	# Remapear o eliminar tracks que no encajan.
+	var to_remove: Array[int] = []
+	for i in range(anim.get_track_count()):
+		var path := String(anim.track_get_path(i))
+		var colon := path.find(":")
+		if colon < 0:
+			to_remove.append(i)
+			continue
+		var bone_name := path.substr(colon + 1)
+		if bone_map.has(bone_name):
+			var new_path := NodePath(target_skel_path + ":" + String(bone_map[bone_name]))
+			anim.track_set_path(i, new_path)
+		else:
+			# Hueso sin equivalente (p.ej. ToeBase/Toe_End) -> quitar track.
+			to_remove.append(i)
+
+	# Eliminar tracks no mapeados (de atrás hacia adelante).
+	to_remove.sort()
+	to_remove.reverse()
+	for idx in to_remove:
+		anim.remove_track(idx)
 
 # Actualiza animaci?n del jugador seg?n movimiento.
 func _update_player_animation(direction: Vector3, wants_run: bool) -> void:
