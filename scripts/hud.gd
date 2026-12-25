@@ -55,7 +55,7 @@ var _completion_token_start: int = -1
 var _completion_prefix: String = ""
 var _suppress_completion_reset: bool = false
 # Fuentes reales de items y mobs (evita listas desincronizadas).
-const CONSOLE_COMMANDS: Array[String] = ["/give", "/heal", "/help", "/spawn", "/time", "/turbo", "/village"]
+const CONSOLE_COMMANDS: Array[String] = ["/give", "/heal", "/help", "/spawn", "/time", "/tp", "/turbo", "/village"]
 const ANIMAL_SCRIPT = preload("res://scripts/animal.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const FISH_DATA_SCRIPT = preload("res://scripts/fish_data.gd")
@@ -470,8 +470,10 @@ func _execute_console_command(cmd: String) -> void:
 			_cmd_time(parts)
 		"/turbo":
 			_cmd_turbo()
+		"/tp", "/teleport", "/tpbiome":
+			_cmd_tp(parts)
 		"/help":
-			_log_console("Comandos: /give <item> [cantidad]  /spawn <tipo>  /time [set day|night]  /heal  /village  /turbo  (Tab autocompleta)")
+			_log_console("Comandos: /give <item> [cantidad]  /spawn <tipo>  /time [set day|night]  /heal  /village  /turbo  /tp <bioma>  (Tab autocompleta)")
 		_:
 			_log_console("Comando desconocido. Usa /help")
 
@@ -488,6 +490,67 @@ func _cmd_turbo() -> void:
 			_log_console("Turbo DESACTIVADO.")
 	else:
 		_log_console("El jugador no soporta turbo.")
+
+func _cmd_tp(parts: Array) -> void:
+	if parts.size() < 2:
+		_log_console("Uso: /tp <oceano|bosque|pradera|playa|montana>")
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		_log_console("No hay jugador.")
+		return
+	var cm := get_tree().get_first_node_in_group("chunk_manager")
+	if cm == null or not ("generator" in cm) or cm.generator == null:
+		_log_console("No hay generador de mundo.")
+		return
+	var gen = cm.generator
+	var target_name := String(parts[1]).to_lower()
+	var target_biome := -1
+	match target_name:
+		"oceano", "ocean", "mar":
+			target_biome = WorldGenerator.Biome.OCEANO
+		"bosque", "forest":
+			target_biome = WorldGenerator.Biome.BOSQUE
+		"pradera", "meadow", "plains", "llanura":
+			target_biome = WorldGenerator.Biome.PRADERA
+		"playa", "beach", "costa":
+			target_biome = WorldGenerator.Biome.PLAYA
+		"montana", "monta?a", "mountain":
+			target_biome = WorldGenerator.Biome.MONTANA
+		_:
+			_log_console("Bioma desconocido. Usa: oceano, bosque, pradera, playa, montana")
+			return
+
+	var origin := player.global_position
+	var found := false
+	var best := Vector3.ZERO
+	# Buscar en anillos alrededor del jugador (paso 8 bloques).
+	var step := 8
+	var max_radius := 4000
+	var r := step
+	while r <= max_radius and not found:
+		var points := maxi(12, int((TAU * float(r)) / float(step)))
+		for i in range(points):
+			var a := (TAU * float(i)) / float(points)
+			var wx := int(round(origin.x + cos(a) * float(r)))
+			var wz := int(round(origin.z + sin(a) * float(r)))
+			if int(gen.get_biome(wx, wz)) == target_biome:
+				var h := int(gen.get_height(wx, wz))
+				best = Vector3(float(wx) + 0.5, float(h) + 2.5, float(wz) + 0.5)
+				found = true
+				break
+		r += step
+
+	if not found:
+		_log_console("No se encontro bioma '%s' cerca." % target_name)
+		return
+
+	player.velocity = Vector3.ZERO
+	player.global_position = best
+	# En oceano, dejar al jugador sobre el nivel del agua.
+	if target_biome == WorldGenerator.Biome.OCEANO:
+		player.global_position.y = float(WorldGenerator.SEA_LEVEL) + 2.5
+	_log_console("Teletransportado a %s en %s" % [target_name, str(player.global_position.round())])
 
 func _cmd_spawn(parts: Array) -> void:
 	if parts.size() < 2:

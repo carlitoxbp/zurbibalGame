@@ -99,6 +99,9 @@ var _spawned: bool = false
 var _spawn_wait_frames: int = 0
 # Modo turbo (comando): doble velocidad, stamina infinita, saltos infinitos.
 var cheat_turbo: bool = false
+# Efecto simple bajo el agua (tinte azul).
+var _underwater_overlay: ColorRect = null
+var _is_underwater: bool = false
 # Invulnerabilidad breve tras recibir daño.
 var _hurt_timer: float = 0.0
 # Cooldown para la animación de recibir daño.
@@ -843,6 +846,7 @@ func _physics_process(delta: float) -> void:
 	_spawn_walk_trail_vfx(delta, direction)
 	_update_flashlight_rig(delta)
 	_update_third_person_camera()
+	_update_underwater_fx()
 	_update_hud()
 
 # Actualiza hambre, stamina y daño por hambre.
@@ -1601,6 +1605,30 @@ func unequip_hotbar_slot(slot_index: int) -> void:
 	_sync_legacy_inventory()
 	_update_hud()
 
+# Efecto visual simple cuando la camara se sumerge bajo el agua.
+func _update_underwater_fx() -> void:
+	if camera == null:
+		return
+	var sea := float(WorldGenerator.SEA_LEVEL) + 0.12
+	var under := camera.global_position.y < sea
+	if under == _is_underwater and _underwater_overlay != null:
+		return
+	_is_underwater = under
+	if _underwater_overlay == null:
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud == null:
+			return
+		_underwater_overlay = ColorRect.new()
+		_underwater_overlay.name = "UnderwaterOverlay"
+		_underwater_overlay.color = Color(0.05, 0.25, 0.45, 0.28)
+		_underwater_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_underwater_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_underwater_overlay.visible = false
+		hud.add_child(_underwater_overlay)
+		# Poner debajo de men?s pero sobre el mundo.
+		hud.move_child(_underwater_overlay, 0)
+	_underwater_overlay.visible = _is_underwater
+
 func _update_hud() -> void:
 	_update_held_rod_visibility()
 	var hud := get_tree().get_first_node_in_group("hud")
@@ -1954,6 +1982,23 @@ func _give_test_items() -> void:
 			add_item(String(k), need - have)
 	_show_message("Kit de prueba de crafteo añadido al inventario.")
 
+# Asegura una fogata en el punto de spawn (solo una, cerca del spawn).
+func _ensure_spawn_campfire(spawn_pos: Vector3) -> void:
+	for c in get_tree().get_nodes_in_group("campfire"):
+		if c is Node3D and (c as Node3D).global_position.distance_to(spawn_pos) < 10.0:
+			return
+	var scene := load("res://scenes/Campfire.tscn") as PackedScene
+	if scene == null:
+		return
+	var camp := scene.instantiate() as Node3D
+	if camp == null:
+		return
+	get_tree().current_scene.add_child(camp)
+	camp.global_position = spawn_pos
+	# Ajustar al suelo si la fogata tiene helper.
+	if camp.has_method("snap_to_ground"):
+		camp.call_deferred("snap_to_ground")
+
 func _try_spawn() -> void:
 	var chunk_manager := get_tree().get_first_node_in_group("chunk_manager")
 	if chunk_manager == null:
@@ -1994,6 +2039,7 @@ func _try_spawn() -> void:
 	global_position = Vector3(spawn_xz.x, surface_y + 2.0, spawn_xz.y)
 	_spawned = true
 	velocity = Vector3.ZERO
+	_ensure_spawn_campfire(Vector3(spawn_xz.x, surface_y, spawn_xz.y))
 	print("[Spawn] jugador en ", global_position, " superficie=", surface_y, " semilla_ok=", true)
 	_update_hud()
 

@@ -51,6 +51,11 @@ const LILYPADS := [
 	"Lilypad.fbx"
 ]
 
+# Pastos usados como algas bajo el agua.
+const ALGAE := [
+	"Grass.fbx", "Grass_2.fbx", "Grass_Short.fbx"
+]
+
 func _process(delta: float) -> void:
 	_apply_settings()
 	if not props_enabled:
@@ -80,8 +85,23 @@ func _process(delta: float) -> void:
 		var wz := int(floor(player.global_position.z + sin(angle) * dist))
 		var surface_y: int = gen.get_height(wx, wz)
 		var biome: int = gen.get_biome(wx, wz)
+
+		# En agua/oceano: colocar "algas" (grass) en el fondo marino.
 		if surface_y <= WorldGenerator.SEA_LEVEL:
-			continue
+			# Solo en agua poco profunda para que se vea.
+			if surface_y < WorldGenerator.SEA_LEVEL - 8:
+				continue
+			var algae := _pick_algae()
+			if algae.is_empty():
+				continue
+			var apath: String = BASE + String(algae["file"])
+			if not ResourceLoader.exists(apath):
+				continue
+			var apos := Vector3(float(wx) + 0.5, float(surface_y), float(wz) + 0.5)
+			if _is_too_close(apos, 2.0):
+				continue
+			_spawn_prop(apath, apos, float(algae.get("scale", 1.0)))
+			return
 
 		var pick = _pick_prop(biome)
 		if pick.is_empty():
@@ -95,6 +115,11 @@ func _process(delta: float) -> void:
 			continue
 		_spawn_prop(path, pos, float(pick.get("scale", 1.0)))
 		return
+
+func _pick_algae() -> Dictionary:
+	# Algas: pastos cortos para simular vegetacion submarina.
+	var file := String(ALGAE[randi() % ALGAE.size()])
+	return {"file": file, "scale": randf_range(0.8, 1.4)}
 
 func _pick_prop(biome: int) -> Dictionary:
 	var roll := randf()

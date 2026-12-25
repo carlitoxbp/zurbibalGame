@@ -1,36 +1,42 @@
 extends Node3D
-# Fogata de aldea: luz fuerte y bloquea spawns de monstruos cerca.
+# Fogata: modelo importado, luz y zona segura contra spawns.
 
-const CAMPFIRE_MODEL := "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/fbx/Camp_fire/Obj/camp_fire.fbx"
+const CAMPFIRE_TEXTURE := "res://assets/KayKit_RPGToolsBits_1.0_FREE/Assets/fbx/Camp_fire/Texture/camp_fire.jpg"
 
 func _ready() -> void:
 	add_to_group("campfire")
-	_load_model()
-	_setup_light()
+	_apply_texture()
+	_ensure_light()
 	call_deferred("_snap_to_ground")
 	call_deferred("_register_safe_zone")
 
-func _load_model() -> void:
-	if not ResourceLoader.exists(CAMPFIRE_MODEL):
-		# Fallback simple.
-		var box := CSGBox3D.new()
-		box.size = Vector3(0.8, 0.4, 0.8)
-		box.position = Vector3(0, 0.2, 0)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.35, 0.2, 0.1)
-		box.material = mat
-		add_child(box)
+func _apply_texture() -> void:
+	# Aplicar textura al modelo importado (si existe).
+	var model := get_node_or_null("CampfireModel")
+	if model == null:
 		return
-	var scene := load(CAMPFIRE_MODEL) as PackedScene
-	if scene == null:
+	if not ResourceLoader.exists(CAMPFIRE_TEXTURE):
 		return
-	var model := scene.instantiate()
-	model.name = "CampfireModel"
-	add_child(model)
-	# Ajuste simple (depende del asset).
-	model.scale = Vector3(1.2, 1.2, 1.2)
+	var tex := load(CAMPFIRE_TEXTURE) as Texture2D
+	if tex == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.roughness = 1.0
+	_apply_material_recursive(model, mat)
 
-func _setup_light() -> void:
+func _apply_material_recursive(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		for i in range(mi.mesh.get_surface_count() if mi.mesh != null else 0):
+			mi.set_surface_override_material(i, mat)
+	for child in node.get_children():
+		_apply_material_recursive(child, mat)
+
+func _ensure_light() -> void:
+	# Si la escena ya trae luz, no duplicar.
+	if get_node_or_null("CampfireLight") != null:
+		return
 	var light := OmniLight3D.new()
 	light.name = "CampfireLight"
 	light.light_color = Color(1.0, 0.72, 0.35)
@@ -42,6 +48,9 @@ func _setup_light() -> void:
 	add_child(light)
 
 # Ajusta la fogata al suelo para que no quede flotando.
+func snap_to_ground() -> void:
+	_snap_to_ground()
+
 func _snap_to_ground() -> void:
 	var cm := get_tree().get_first_node_in_group("chunk_manager")
 	if cm == null or not cm.has_method("get_generator"):

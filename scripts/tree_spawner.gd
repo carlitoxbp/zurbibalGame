@@ -2,10 +2,10 @@ extends Node
 # Genera árboles en el mundo usando assets de Quaternius.
 # Los árboles se pueden destruir para obtener madera.
 
-@export var max_trees: int = 35
-@export var spawn_interval: float = 3.0
+@export var max_trees: int = 90
+@export var spawn_interval: float = 2.0
 @export var min_distance: float = 6.0
-@export var max_distance: float = 45.0
+@export var max_distance: float = 55.0
 
 var _timer: float = 0.5
 
@@ -22,11 +22,11 @@ func _apply_settings() -> void:
 	if not trees_enabled:
 		max_trees = 0
 	elif spawn_interval >= 7.0:
-		max_trees = 15
+		max_trees = 25
 	elif spawn_interval <= 2.0:
-		max_trees = 60
+		max_trees = 140
 	else:
-		max_trees = 35
+		max_trees = 90
 
 var trees_enabled: bool = true
 
@@ -52,7 +52,14 @@ func _process(delta: float) -> void:
 	if gen == null:
 		return
 
-	for i in range(10):
+	# En bosque/montana spawnear mas arboles por ciclo.
+	var spawned := 0
+	var target_spawn := 1
+	var player_biome := gen.get_biome(int(floor(player.global_position.x)), int(floor(player.global_position.z)))
+	if player_biome == WorldGenerator.Biome.BOSQUE or player_biome == WorldGenerator.Biome.MONTANA:
+		target_spawn = 4
+
+	for i in range(24):
 		var angle := randf() * TAU
 		var dist := randf_range(min_distance, max_distance)
 		var wx := int(floor(player.global_position.x + cos(angle) * dist))
@@ -60,7 +67,7 @@ func _process(delta: float) -> void:
 		var surface_y: int = gen.get_height(wx, wz)
 		var biome: int = gen.get_biome(wx, wz)
 
-		# No poner árboles en agua/costa.
+		# No poner arboles en agua/costa.
 		if surface_y <= WorldGenerator.SEA_LEVEL + 1:
 			continue
 
@@ -68,12 +75,20 @@ func _process(delta: float) -> void:
 		if tree_type == "":
 			continue
 
+		var min_tree_dist := 4.0
+		if biome == WorldGenerator.Biome.BOSQUE:
+			min_tree_dist = 2.2
+		elif biome == WorldGenerator.Biome.MONTANA:
+			min_tree_dist = 2.8
+
 		var pos := Vector3(float(wx) + 0.5, float(surface_y), float(wz) + 0.5)
-		if _is_too_close(pos, 4.0):
+		if _is_too_close(pos, min_tree_dist):
 			continue
 
 		_spawn_tree(tree_type, pos)
-		return
+		spawned += 1
+		if spawned >= target_spawn:
+			return
 
 # Elige tipo de árbol según bioma.
 func _pick_tree_type(biome: int) -> String:

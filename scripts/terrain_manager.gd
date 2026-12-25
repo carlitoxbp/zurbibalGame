@@ -215,15 +215,7 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 	if water_arrays != null and water_arrays is Array and not (water_arrays as Array).is_empty():
 		var wmesh := ArrayMesh.new()
 		wmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, water_arrays)
-		var wmat := StandardMaterial3D.new()
-		wmat.vertex_color_use_as_albedo = true
-		wmat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		wmat.roughness = 0.08
-		wmat.metallic = 0.0
-		wmat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		wmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
-		wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var wmat := _get_water_material()
 		wmesh.surface_set_material(0, wmat)
 		var wmi := MeshInstance3D.new()
 		wmi.name = "Water"
@@ -423,6 +415,32 @@ func _add_tri_raw(vertices: PackedVector3Array, normals: PackedVector3Array, col
 	collision.append(a)
 	collision.append(b)
 	collision.append(c)
+
+var _water_material: ShaderMaterial = null
+
+# Material de agua con shader (olas + fresnel + reflejo simple).
+func _get_water_material() -> ShaderMaterial:
+	if _water_material != null:
+		return _water_material
+	var shader := load("res://shaders/water.gdshader") as Shader
+	_water_material = ShaderMaterial.new()
+	_water_material.shader = shader
+	# Textura de ruido para romper patron de olas (seamless).
+	var noise := FastNoiseLite.new()
+	noise.seed = world_seed
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.02
+	noise.fractal_octaves = 4
+	var noise_tex := NoiseTexture2D.new()
+	noise_tex.width = 256
+	noise_tex.height = 256
+	noise_tex.seamless = true
+	noise_tex.noise = noise
+	_water_material.set_shader_parameter("wave_noise", noise_tex)
+	# Colores base (ajustables).
+	_water_material.set_shader_parameter("water_color", Color(0.06, 0.28, 0.50, 0.68))
+	_water_material.set_shader_parameter("deep_color", Color(0.02, 0.16, 0.34, 0.84))
+	return _water_material
 
 # Construye el agua del chunk solo donde el terreno esta bajo/igual al nivel del mar.
 # Esto evita cubrir tierra con agua y reduce "islas falsas" por el plano completo.
