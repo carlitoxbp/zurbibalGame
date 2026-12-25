@@ -328,12 +328,16 @@ func _retarget_mixamo_jump(anim: Animation, target_ap: AnimationPlayer) -> void:
 	# Remapear o eliminar tracks que no encajan.
 	var to_remove: Array[int] = []
 	for i in range(anim.get_track_count()):
-		var path := String(anim.track_get_path(i))
-		var colon := path.find(":")
+		var track_path := String(anim.track_get_path(i))
+		var colon := track_path.find(":")
 		if colon < 0:
 			to_remove.append(i)
 			continue
-		var bone_name := path.substr(colon + 1)
+		var bone_name := track_path.substr(colon + 1)
+		# Quitar tracks de posici?n (causan estiramiento entre rigs distintos).
+		if anim.track_get_type(i) == Animation.TYPE_POSITION_3D:
+			to_remove.append(i)
+			continue
 		if bone_map.has(bone_name):
 			var new_path := NodePath(target_skel_path + ":" + String(bone_map[bone_name]))
 			anim.track_set_path(i, new_path)
