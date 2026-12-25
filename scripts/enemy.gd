@@ -25,6 +25,8 @@ var _dragon_fire_timer: float = 0.0
 # Ahogamiento en agua (mobs terrestres).
 var _water_time: float = 0.0
 var _dying: bool = false
+# Velocidad base (para ajustar zombis según día/noche).
+var _base_move_speed: float = 0.0
 var _player: Node3D = null
 
 # Gravedad.
@@ -49,6 +51,9 @@ func _ready() -> void:
 	_setup_collision()
 	_setup_type_icon()
 	_update_name_label()
+	# Ajustar comportamiento según día/noche (zombies) y matar esqueletos de día.
+	_apply_day_night_rules(_get_is_night())
+	_connect_day_night_signal()
 
 func _physics_process(delta: float) -> void:
 	# Seguridad: eliminar enemigos que caen fuera del mundo.
@@ -128,6 +133,56 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_update_animation()
 
+# Obtiene si es de noche desde el GameManager / ciclo día-noche.
+func _get_is_night() -> bool:
+	var gm := get_tree().get_first_node_in_group("game_manager")
+	if gm != null and gm.has_method("is_night"):
+		return bool(gm.is_night())
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and "is_night" in dn:
+		return bool(dn.get("is_night"))
+	return false
+
+# Conecta al cambio de día/noche para reaccionar (solo zombies/esqueletos).
+func _connect_day_night_signal() -> void:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_signal("night_changed"):
+		if not dn.night_changed.is_connected(_on_night_changed):
+			dn.night_changed.connect(_on_night_changed)
+
+func _on_night_changed(is_night_now: bool) -> void:
+	_apply_day_night_rules(is_night_now)
+
+# Reglas de día/noche:
+# - Esqueletos: mueren de inmediato si es de día.
+# - Zombies: más lentos de día, más rápidos de noche.
+func _apply_day_night_rules(is_night_now: bool) -> void:
+	if _dying:
+		return
+	if enemy_type == "skeleton":
+		if not is_night_now:
+			# Morir de un solo al hacerse de día.
+			_die_instant_day()
+		return
+	if enemy_type == "zombie":
+		# Ajustar velocidad solo para zombies.
+		var base_speed := _base_move_speed if _base_move_speed > 0.0 else move_speed
+		if is_night_now:
+			move_speed = base_speed * 1.45
+		else:
+			move_speed = base_speed * 0.55
+
+# Muerte instantánea por luz del día (esqueletos).
+func _die_instant_day() -> void:
+	if _dying:
+		return
+	_dying = true
+	# Efecto visual de muerte (poof).
+	var vfx := get_node_or_null("/root/VFX")
+	if vfx != null and vfx.has_method("spawn_death"):
+		vfx.spawn_death(global_position + Vector3(0, 0.8, 0), Color(0.9, 0.9, 0.85, 0.9))
+	queue_free()
+
 # Ajusta parámetros según el tipo.
 func _apply_type_defaults() -> void:
 	match enemy_type:
@@ -171,6 +226,8 @@ func _apply_type_defaults() -> void:
 		_:
 			pass
 	health = max_health
+	# Guardar velocidad base para ajustes día/noche (solo zombies).
+	_base_move_speed = move_speed
 
 # Carga el modelo FBX del enemigo.
 func _load_model() -> void:
