@@ -26,8 +26,19 @@ func _exit_tree() -> void:
 
 # Guarda el estado de mascotas y jugador.
 func save_game() -> void:
+	# Obtener semilla del mundo (para regenerar el mismo mundo al cargar).
+	var world_seed := 1337
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and "world_seed" in net:
+		world_seed = int(net.world_seed)
+	else:
+		var tm := get_tree().get_first_node_in_group("chunk_manager")
+		if tm != null and "world_seed" in tm:
+			world_seed = int(tm.world_seed)
+
 	var data: Dictionary = {
-		"version": 3,
+		"version": 4,
+		"world_seed": world_seed,
 		"pets": [],
 		"boats": [],
 		"player": {},
@@ -86,6 +97,11 @@ func _load_game() -> void:
 		return
 	_loaded = true
 
+	# Solo cargar si el menu indico "Cargar Partida".
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and "load_saved_game" in net and not bool(net.load_saved_game):
+		return
+
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 
@@ -99,6 +115,17 @@ func _load_game() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var data: Dictionary = parsed
+
+	# Restaurar semilla del mundo (por seguridad; el menu ya la setea antes de cargar escena).
+	if data.has("world_seed"):
+		var saved_seed := int(data.get("world_seed", 1337))
+		var net2 := get_node_or_null("/root/NetworkManager")
+		if net2 != null and "world_seed" in net2:
+			net2.world_seed = saved_seed
+			net2.manual_seed = saved_seed
+		var tm := get_tree().get_first_node_in_group("chunk_manager")
+		if tm != null and tm.has_method("set_world_seed"):
+			tm.set_world_seed(saved_seed)
 
 	# Cargar aldeas guardadas (antes de que el generador cree otras distintas).
 	var villages: Array = data.get("villages", [])

@@ -669,21 +669,37 @@ func _ready() -> void:
 	add_child(inventory_ui)
 	inventory_ui.setup($HotbarPanel, hotbar_hbox, inventory_panel, $InventoryPanel/InventoryVBox)
 
+	# Info de mundo (hora/terreno, semilla, red) en un VBox para evitar solapamiento.
+	var info_box := VBoxContainer.new()
+	info_box.name = "WorldInfoBox"
+	info_box.position = Vector2(16, 268)
+	info_box.size = Vector2(520, 120)
+	info_box.add_theme_constant_override("separation", 2)
+	add_child(info_box)
+
 	# Reloj (hora y dia/noche)
 	_clock_label = Label.new()
 	_clock_label.name = "ClockLabel"
-	_clock_label.position = Vector2(16, 188)
-	_clock_label.size = Vector2(420, 24)
-	add_child(_clock_label)
+	_clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_box.add_child(_clock_label)
 	_update_clock_label()
+
+	# Mostrar semilla del mundo (util para compartir/reproducir).
+	var seed_label := Label.new()
+	seed_label.name = "SeedLabel"
+	var net := get_node_or_null("/root/NetworkManager")
+	var seed_value := 1337
+	if net != null and "world_seed" in net:
+		seed_value = int(net.world_seed)
+	seed_label.text = "Semilla: %d" % seed_value
+	info_box.add_child(seed_label)
 
 	# Label de red (jugadores/ping/conexion).
 	_net_label = Label.new()
 	_net_label.name = "NetLabel"
-	_net_label.position = Vector2(16, 214)
-	_net_label.size = Vector2(380, 120)
+	_net_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_net_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(_net_label)
+	info_box.add_child(_net_label)
 	_update_net_label()
 	# Prompt contextual de montura/desmontura (encima del centro de la pantalla).
 	_mount_prompt_label = Label.new()
@@ -778,6 +794,10 @@ func _setup_pause_options() -> void:
 		quit_idx = pause_quit_button.get_index()
 	vbox.add_child(_pause_options_button)
 	vbox.move_child(_pause_options_button, quit_idx)
+
+	# Agrandar panel de pausa para que quepa el boton Opciones.
+	pause_panel.offset_top = -115.0
+	pause_panel.offset_bottom = 115.0
 
 	# Overlay oscuro a pantalla completa para opciones.
 	_pause_options_panel = PanelContainer.new()

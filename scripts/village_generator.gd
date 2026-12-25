@@ -787,7 +787,7 @@ func _cleanup_far_npcs() -> void:
 			continue
 		var npc: CharacterBody3D = n
 		var def: Dictionary = npc.village_npc_def
-		if typeof(def) != TYPE_DICTIONARY:
+		if typeof(def) != TYPE_DICTIONARY or def.is_empty():
 			continue
 		if nearest.distance_to(npc.global_position) > NPC_DESPAWN_DISTANCE:
 			far.append(n)

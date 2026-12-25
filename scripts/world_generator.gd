@@ -40,6 +40,12 @@ func _init(world_seed: int = 1337) -> void:
 	seed = world_seed
 	_setup_noise()
 
+# Cambia la semilla y reconfigura los ruidos.
+# Nota: no regenera chunks; TerrainManager debe regenerar si se llama en runtime.
+func set_seed(new_seed: int) -> void:
+	seed = new_seed
+	_setup_noise()
+
 # Configura los ruidos con la semilla indicada.
 func _setup_noise() -> void:
 	_noise_height = FastNoiseLite.new()

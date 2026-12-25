@@ -15,6 +15,9 @@ extends Control
 @onready var online_button: Button = $Center/VBox/OnlineButton
 @onready var settings_button: Button = $Center/VBox/SettingsButton
 @onready var quit_button: Button = $Center/VBox/QuitButton
+var load_game_button: Button = null
+const SAVE_PATH := "user://savegame.json"
+
 
 var _tree_option: OptionButton = null
 var _mob_option: OptionButton = null
@@ -25,11 +28,12 @@ var _seed_input: LineEdit = null
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_build_load_game_button()
 	_build_settings_ui()
 	_build_solo_seed_ui()
 	_show_main_menu()
 	_set_status("Listo.")
-	# Conectar señales de red.
+	# Conectar senales de red.
 	var net := get_node_or_null("/root/NetworkManager")
 	if net != null:
 		if not net.connection_succeeded.is_connected(_on_connection_succeeded):
@@ -45,9 +49,23 @@ func _set_status(text: String) -> void:
 	if status_label != null:
 		status_label.text = text
 
-# Muestra solo el menú principal.
+# Crea boton "Cargar Partida" en el menu principal.
+func _build_load_game_button() -> void:
+	if load_game_button != null or play_solo_button == null:
+		return
+	load_game_button = Button.new()
+	load_game_button.name = "LoadGameButton"
+	load_game_button.text = "Cargar Partida"
+	load_game_button.pressed.connect(_on_load_game_pressed)
+	var parent := play_solo_button.get_parent()
+	if parent != null:
+		parent.add_child(load_game_button)
+		parent.move_child(load_game_button, play_solo_button.get_index() + 1)
+
+# Muestra solo el menu principal.
 func _show_main_menu() -> void:
 	if play_solo_button: play_solo_button.visible = true
+	if load_game_button: load_game_button.visible = true
 	if online_button: online_button.visible = true
 	if settings_button: settings_button.visible = true
 	if quit_button: quit_button.visible = true
@@ -58,6 +76,7 @@ func _show_main_menu() -> void:
 # Oculta botones principales y muestra un panel.
 func _show_only_panel(panel: Node) -> void:
 	if play_solo_button: play_solo_button.visible = false
+	if load_game_button: load_game_button.visible = false
 	if online_button: online_button.visible = false
 	if settings_button: settings_button.visible = false
 	if quit_button: quit_button.visible = false
@@ -67,19 +86,46 @@ func _show_only_panel(panel: Node) -> void:
 
 func _on_play_solo_pressed() -> void:
 	_show_only_panel(solo_panel)
-	_set_status("")
+	_set_status("Nueva partida: se generara una semilla aleatoria (o usa una manual).")
+
+func _on_load_game_pressed() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		_set_status("No hay partida guardada.")
+		return
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		_set_status("No se pudo leer la partida guardada.")
+		return
+	var parsed = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_set_status("La partida guardada esta da?ada.")
+		return
+	var data: Dictionary = parsed
+	var seed_value := int(data.get("world_seed", 1337))
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null:
+		if net.has_method("reset_network"):
+			net.reset_network()
+		net.load_saved_game = true
+		net.world_seed = seed_value
+		net.manual_seed = seed_value
+		net.local_player_name = "Jugador"
+	_set_status("Cargando partida... (semilla %d)" % seed_value)
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
 
 func _start_solo_game(gender: String) -> void:
 	var net := get_node_or_null("/root/NetworkManager")
+	var seed_value := _get_seed_value()
 	if net != null:
 		if net.has_method("reset_network"):
 			net.reset_network()
 		net.selected_gender = gender
 		net.local_player_name = "Jugador"
-		var seed_value := _get_seed_value()
-		if "world_seed" in net:
-			net.world_seed = seed_value
-	_set_status("Iniciando partida en solitario... (semilla %d)" % _get_seed_value())
+		net.load_saved_game = false
+		net.manual_seed = seed_value
+		net.world_seed = seed_value
+	_set_status("Iniciando partida nueva... (semilla %d)" % seed_value)
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
 
 func _on_male_pressed() -> void:

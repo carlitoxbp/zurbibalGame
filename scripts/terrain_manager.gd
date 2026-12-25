@@ -22,6 +22,7 @@ var _player: Node3D = null
 var _last_player_chunk: Vector2i = Vector2i(999999, 999999)
 var _task_ids: Array[int] = []
 var _exiting: bool = false
+var _seed_generation_id: int = 0
 
 # Ediciones de terreno (altura por columna). Clave "x,z" -> int.
 var _height_overrides: Dictionary = {}
@@ -97,22 +98,23 @@ func _enqueue_chunk_generation(chunk_pos: Vector2i) -> void:
 	var pos := chunk_pos
 	var seed_value := world_seed
 	var ver := int(_chunk_versions.get(pos, 0))
+	var gen_id := _seed_generation_id
 	_overrides_mutex.lock()
 	var overrides_copy := _height_overrides.duplicate(true)
 	_overrides_mutex.unlock()
 	var task_id: int = WorkerThreadPool.add_task(func() -> void:
-		_generate_chunk_thread(seed_value, pos, overrides_copy, ver)
+		_generate_chunk_thread(seed_value, pos, overrides_copy, ver, gen_id)
 	)
 	_task_ids.append(task_id)
 
-func _generate_chunk_thread(seed_value: int, chunk_pos: Vector2i, overrides: Dictionary, version: int) -> void:
+func _generate_chunk_thread(seed_value: int, chunk_pos: Vector2i, overrides: Dictionary, version: int, gen_id: int) -> void:
 	var local_gen := WorldGenerator.new(seed_value)
 	local_gen.height_overrides = overrides
 	var mesh_data := _build_chunk_mesh(local_gen, chunk_pos)
 	if _exiting:
 		return
 	_mutex.lock()
-	_completed_results.append({"pos": chunk_pos, "mesh": mesh_data, "version": version})
+	_completed_results.append({"pos": chunk_pos, "mesh": mesh_data, "version": version, "gen_id": gen_id})
 	_mutex.unlock()
 
 func _apply_completed_results() -> void:
@@ -127,7 +129,13 @@ func _apply_completed_results() -> void:
 
 		var pos: Vector2i = result["pos"]
 		var ver := int(result.get("version", 0))
-		# Si hay una versión más nueva, descartar resultado viejo.
+		var gen_id := int(result.get("gen_id", _seed_generation_id))
+		# Ignorar resultados de una semilla/generacion anterior.
+		if gen_id != _seed_generation_id:
+			_pending.erase(pos)
+			count += 1
+			continue
+		# Si hay una version mas nueva, descartar resultado viejo.
 		if ver != int(_chunk_versions.get(pos, 0)):
 			_pending.erase(pos)
 			count += 1
@@ -377,6 +385,32 @@ func _add_water_plane(vertices: PackedVector3Array, normals: PackedVector3Array,
 	colors.append(color); colors.append(color); colors.append(color); colors.append(color)
 	indices.append(base); indices.append(base + 1); indices.append(base + 2)
 	indices.append(base); indices.append(base + 2); indices.append(base + 3)
+
+# Cambia la semilla y regenera todo el terreno (runtime/cargar partida).
+func set_world_seed(new_seed: int) -> void:
+	if new_seed == world_seed and not _chunks.is_empty():
+		return
+	world_seed = int(new_seed)
+	var net := get_node_or_null("/root/NetworkManager")
+	if net != null and "world_seed" in net:
+		net.world_seed = world_seed
+	_seed_generation_id += 1
+	generator = WorldGenerator.new(world_seed)
+	# Limpiar resultados viejos de hilos.
+	_mutex.lock()
+	_completed_results.clear()
+	_mutex.unlock()
+	_pending.clear()
+	_chunk_versions.clear()
+	# Eliminar chunks actuales.
+	for key in _chunks.keys():
+		var entry: Dictionary = _chunks[key]
+		var node: Node3D = entry.get("node", null)
+		if node != null and is_instance_valid(node):
+			node.queue_free()
+	_chunks.clear()
+	_last_player_chunk = Vector2i(999999, 999999)
+	_update_chunks(true)
 
 func get_generator() -> WorldGenerator:
 	# Mantener overrides sincronizados para consultas (altura/spawn).

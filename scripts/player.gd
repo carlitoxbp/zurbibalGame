@@ -753,7 +753,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	# Salto (montado, el salto lo gestiona el caballo en su propio script).
-	if mounted_on == null and Input.is_action_just_pressed("jump") and not (_inventory_open and pause_movement_when_inventory_open):
+	# Solo permite saltar si esta en el suelo (evita saltos infinitos).
+	if mounted_on == null and is_on_floor() and Input.is_action_just_pressed("jump") and not (_inventory_open and pause_movement_when_inventory_open):
 		velocity.y = jump_velocity
 
 	# Selección de hotbar (1-9).

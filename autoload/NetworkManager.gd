@@ -29,6 +29,12 @@ var players: Dictionary = {} # peer_id -> {name, gender}
 # Selección de personaje.
 var selected_gender: String = "hombre" # "hombre" | "mujer"
 
+# Control de carga: true = cargar save existente, false = partida nueva.
+var load_saved_game: bool = false
+
+# Semilla manual pendiente (0 = usar aleatoria al crear partida).
+var manual_seed: int = 0
+
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -80,9 +86,21 @@ func join_game(ip: String, port: int = DEFAULT_PORT) -> bool:
 func disconnect_game() -> void:
 	reset_network()
 
+# Genera una semilla aleatoria para partida nueva.
+func _generate_random_seed() -> int:
+	# randi() da 32 bits; lo combinamos para mas variedad.
+	var s := int((randi() << 16) ^ randi()) & 0x7fffffff
+	if s == 0:
+		s = 1
+	return s
+
 # Inicia servidor.
 func host_server(port: int = DEFAULT_PORT, max_players: int = MAX_CLIENTS) -> bool:
+	var prev_manual_seed := manual_seed
+	var prev_load_saved := load_saved_game
 	reset_network()
+	manual_seed = prev_manual_seed
+	load_saved_game = prev_load_saved
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, max_players)
 	if err != OK:
@@ -94,7 +112,11 @@ func host_server(port: int = DEFAULT_PORT, max_players: int = MAX_CLIENTS) -> bo
 	is_host = true
 	last_error = ""
 	room_code = _generate_room_code()
-	world_seed = randi() % 1000000
+	# Usar semilla manual si existe; si no, aleatoria.
+	var seed_to_use := manual_seed
+	if seed_to_use == 0:
+		seed_to_use = _generate_random_seed()
+	world_seed = seed_to_use
 	players.clear()
 	_register_player(1, local_player_name, selected_gender)
 	server_started.emit()

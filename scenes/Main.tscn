@@ -21,7 +21,7 @@
 [ext_resource type="Script" uid="uid://c6lhpkujediwl" path="res://scripts/structure_builder.gd" id="20_structure_builder"]
 [ext_resource type="Script" uid="uid://b0mem7croumt2" path="res://scripts/network_players.gd" id="21_network_players"]
 [ext_resource type="Script" uid="uid://d2yyn2oapxfil" path="res://scripts/npc_spawner.gd" id="22_npc_spawner"]
-[ext_resource type="Script" path="res://scripts/village_generator.gd" id="23_village_generator"]
+[ext_resource type="Script" uid="uid://ivp8xbrfwagd" path="res://scripts/village_generator.gd" id="23_village_generator"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
@@ -91,8 +91,6 @@ player_scene = ExtResource("3_player")
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="NetworkPlayers" unique_id=1818419565]
 spawn_path = NodePath("..")
 
-[node name="Campfire" parent="." unique_id=1310592532 instance=ExtResource("8_campfire")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 40, 10)
 
 [node name="BerryPickup1" parent="." unique_id=1832852613 instance=ExtResource("9_pickup")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 40, 8)
@@ -166,6 +164,5 @@ script = ExtResource("20_structure_builder")
 [node name="NPCSpawner" type="Node" parent="." unique_id=1640252899]
 script = ExtResource("22_npc_spawner")
 
-
-[node name="VillageGenerator" type="Node3D" parent="."]
+[node name="VillageGenerator" type="Node3D" parent="." unique_id=220156131]
 script = ExtResource("23_village_generator")

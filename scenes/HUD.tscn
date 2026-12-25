@@ -217,7 +217,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
 
-; Men? de pausa.
+; Menú de pausa.
 [node name="PausePanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 8
@@ -245,7 +245,7 @@ text = "Continuar"
 
 [node name="MenuButton" type="Button" parent="PausePanel/PauseVBox"]
 layout_mode = 2
-text = "Volver al men? de inicio"
+text = "Volver al menú de inicio"
 
 [node name="QuitButton" type="Button" parent="PausePanel/PauseVBox"]
 layout_mode = 2

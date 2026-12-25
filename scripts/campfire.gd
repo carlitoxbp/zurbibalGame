@@ -7,6 +7,7 @@ func _ready() -> void:
 	add_to_group("campfire")
 	_load_model()
 	_setup_light()
+	call_deferred("_snap_to_ground")
 	call_deferred("_register_safe_zone")
 
 func _load_model() -> void:
@@ -39,6 +40,19 @@ func _setup_light() -> void:
 	light.shadow_enabled = false
 	light.position = Vector3(0, 1.2, 0)
 	add_child(light)
+
+# Ajusta la fogata al suelo para que no quede flotando.
+func _snap_to_ground() -> void:
+	var cm := get_tree().get_first_node_in_group("chunk_manager")
+	if cm == null or not cm.has_method("get_generator"):
+		return
+	var gen: WorldGenerator = cm.get_generator()
+	if gen == null:
+		return
+	var wx := int(floor(global_position.x))
+	var wz := int(floor(global_position.z))
+	var surface_y := float(gen.get_height(wx, wz))
+	global_position.y = surface_y
 
 func _register_safe_zone() -> void:
 	var gm := get_tree().get_first_node_in_group("game_manager")
