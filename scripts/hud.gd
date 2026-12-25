@@ -55,7 +55,7 @@ var _completion_token_start: int = -1
 var _completion_prefix: String = ""
 var _suppress_completion_reset: bool = false
 # Fuentes reales de items y mobs (evita listas desincronizadas).
-const CONSOLE_COMMANDS: Array[String] = ["/give", "/heal", "/help", "/spawn", "/time", "/village"]
+const CONSOLE_COMMANDS: Array[String] = ["/give", "/heal", "/help", "/spawn", "/time", "/turbo", "/village"]
 const ANIMAL_SCRIPT = preload("res://scripts/animal.gd")
 const ENEMY_SCRIPT = preload("res://scripts/enemy.gd")
 const FISH_DATA_SCRIPT = preload("res://scripts/fish_data.gd")
@@ -468,10 +468,26 @@ func _execute_console_command(cmd: String) -> void:
 			_cmd_village()
 		"/time":
 			_cmd_time(parts)
+		"/turbo":
+			_cmd_turbo()
 		"/help":
-			_log_console("Comandos: /give <item> [cantidad]  /spawn <tipo>  /time [set day|night]  /heal  /village  (Tab autocompleta)")
+			_log_console("Comandos: /give <item> [cantidad]  /spawn <tipo>  /time [set day|night]  /heal  /village  /turbo  (Tab autocompleta)")
 		_:
 			_log_console("Comando desconocido. Usa /help")
+
+func _cmd_turbo() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		_log_console("No hay jugador.")
+		return
+	if "cheat_turbo" in player:
+		player.cheat_turbo = not bool(player.cheat_turbo)
+		if player.cheat_turbo:
+			_log_console("Turbo ACTIVADO: doble velocidad, stamina infinita, saltos infinitos.")
+		else:
+			_log_console("Turbo DESACTIVADO.")
+	else:
+		_log_console("El jugador no soporta turbo.")
 
 func _cmd_spawn(parts: Array) -> void:
 	if parts.size() < 2:

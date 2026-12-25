@@ -97,6 +97,8 @@ var fish_info: Dictionary = {}
 # Indica si el jugador ya fue colocado sobre el terreno.
 var _spawned: bool = false
 var _spawn_wait_frames: int = 0
+# Modo turbo (comando): doble velocidad, stamina infinita, saltos infinitos.
+var cheat_turbo: bool = false
 # Invulnerabilidad breve tras recibir daño.
 var _hurt_timer: float = 0.0
 # Cooldown para la animación de recibir daño.
@@ -727,6 +729,9 @@ func _physics_process(delta: float) -> void:
 
 	# Seguridad: si cae al vacio, teletransportar a spawn seguro y recalcular.
 	if global_position.y < -50.0:
+		var fall_pos := global_position
+		var fall_chunk := Vector2i(int(floor(fall_pos.x / 24.0)), int(floor(fall_pos.z / 24.0)))
+		print("[Spawn] jugador cayo al vacio en pos=", fall_pos, " chunk=", fall_chunk, " - reubicando para respawn seguro")
 		_spawned = false
 		velocity = Vector3.ZERO
 		var gm := get_tree().get_first_node_in_group("game_manager")
@@ -734,7 +739,6 @@ func _physics_process(delta: float) -> void:
 			global_position = Vector3(float(gm.spawn_position.x), 120.0, float(gm.spawn_position.z))
 		else:
 			global_position = Vector3(8.0, 120.0, 8.0)
-		print("[Spawn] jugador cayo al vacio, reubicando para respawn seguro")
 		return
 
 	# Temporizadores.
@@ -760,9 +764,21 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	# Salto (montado, el salto lo gestiona el caballo en su propio script).
-	# Solo permite saltar si esta en el suelo (evita saltos infinitos).
-	if mounted_on == null and is_on_floor() and Input.is_action_just_pressed("jump") and not (_inventory_open and pause_movement_when_inventory_open):
-		velocity.y = jump_velocity
+	# Permite saltar en suelo o en pared (para poder salir de hoyos/agua).
+	var can_wall_jump := is_on_wall() and not is_on_floor()
+	var can_jump := is_on_floor() or is_on_wall() or cheat_turbo
+	if mounted_on == null and can_jump and Input.is_action_just_pressed("jump") and not (_inventory_open and pause_movement_when_inventory_open):
+		var jump_v := jump_velocity
+		# Si corre y se mueve, salta un poco mas alto.
+		var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if Input.is_action_pressed("run") and stamina > 0.0 and move_input != Vector2.ZERO:
+			jump_v = jump_velocity * 1.25
+		# En pared, dar un pequeno impulso hacia afuera para trepar mejor.
+		if can_wall_jump:
+			var wn := get_wall_normal()
+			velocity.x = wn.x * 3.5
+			velocity.z = wn.z * 3.5
+		velocity.y = jump_v
 
 	# Selección de hotbar (1-9).
 	if not _inventory_open:
@@ -807,8 +823,10 @@ func _physics_process(delta: float) -> void:
 		direction = Vector3.ZERO
 
 	# Correr solo si hay stamina y hay movimiento.
-	var wants_run: bool = Input.is_action_pressed("run") and direction != Vector3.ZERO and stamina > 0.5
+	var wants_run: bool = Input.is_action_pressed("run") and direction != Vector3.ZERO and (stamina > 0.5 or cheat_turbo)
 	var current_speed: float = run_speed if wants_run else speed
+	if cheat_turbo:
+		current_speed *= 2.0
 
 	# Aplicamos movimiento horizontal.
 	if direction != Vector3.ZERO:
@@ -836,7 +854,9 @@ func _update_survival(delta: float, is_running: bool) -> void:
 	hunger = maxf(hunger - hunger_drain_per_second * delta, 0.0)
 
 	# Stamina: baja al correr, regenera al no correr.
-	if is_running:
+	if cheat_turbo:
+		stamina = max_stamina
+	elif is_running:
 		stamina = maxf(stamina - stamina_drain_per_second * delta, 0.0)
 	else:
 		stamina = minf(stamina + stamina_regen_per_second * delta, max_stamina)
@@ -925,8 +945,15 @@ func _try_attack() -> void:
 	query.exclude = [self]
 	var result: Dictionary = space.intersect_ray(query)
 	if result.is_empty():
-		_show_message("Golpe al aire")
-		return
+		# Fallback para cavar: si no golpea nada al frente, probar hacia abajo (suelo).
+		var selected_tool_fallback := String(hotbar_slots[selected_slot])
+		if ItemDatabase.is_pickaxe(selected_tool_fallback) or ItemDatabase.is_shovel(selected_tool_fallback):
+			var down_query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.5, 0), global_position + Vector3(0, -3.0, 0))
+			down_query.exclude = [self]
+			result = space.intersect_ray(down_query)
+		if result.is_empty():
+			_show_message("Golpe al aire")
+			return
 
 	var collider: Object = result.get("collider")
 	if collider == null:
@@ -942,7 +969,7 @@ func _try_attack() -> void:
 			var cm := get_tree().get_first_node_in_group("chunk_manager")
 			if cm != null and cm.has_method("dig_terrain"):
 				var hit_pos: Vector3 = result.get("position", global_position)
-				var dug := bool(cm.dig_terrain(hit_pos, 1, 1))
+				var dug := bool(cm.dig_terrain(hit_pos, 1, 2))
 				if dug:
 					_consume_tool_durability(selected_tool)
 					_show_message("Cavaste el suelo")
@@ -1953,10 +1980,9 @@ func _try_spawn() -> void:
 		# Mantener al jugador arriba mientras carga el terreno.
 		global_position.y = maxf(global_position.y, 120.0)
 		velocity = Vector3.ZERO
-		# Fallback: si tarda demasiado, hacer spawn igual (la colision llegara pronto).
-		if _spawn_wait_frames < 240:
-			return
-		print("[Spawn] timeout esperando colision, forzando spawn en altura segura")
+		if _spawn_wait_frames % 120 == 0:
+			print("[Spawn] esperando chunk/collision... pos=", global_position)
+		return
 
 	var wx: int = int(floor(spawn_xz.x))
 	var wz: int = int(floor(spawn_xz.y))
@@ -2029,7 +2055,10 @@ func _toggle_chunk_debug() -> void:
 		cm.toggle_chunk_debug()
 	# Tambien mostrar/ocultar mallas de colision.
 	_toggle_collision_debug()
-	_show_message("Debug chunks+colisiones (F4)")
+	var pc := Vector2i(0, 0)
+	if cm != null and cm.has_method("world_to_chunk"):
+		pc = cm.world_to_chunk(global_position)
+	_show_message("Debug chunks (F4) pos=%s chunk=%s" % [str(global_position.round()), str(pc)])
 
 func _toggle_collision_debug() -> void:
 	_collision_debug_enabled = not _collision_debug_enabled

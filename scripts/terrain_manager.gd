@@ -23,6 +23,7 @@ var _last_player_chunk: Vector2i = Vector2i(999999, 999999)
 var _task_ids: Array[int] = []
 var _exiting: bool = false
 var _seed_generation_id: int = 0
+var _chunk_debug_enabled: bool = false
 
 # Ediciones de terreno (altura por columna). Clave "x,z" -> int.
 var _height_overrides: Dictionary = {}
@@ -62,8 +63,7 @@ func _update_chunks(force: bool) -> void:
 	if _player == null:
 		return
 	var player_chunk := world_to_chunk(_player.global_position)
-	if not force and player_chunk == _last_player_chunk:
-		return
+	# Aunque no cambie de chunk, seguimos revisando para reencolar chunks faltantes.
 	_last_player_chunk = player_chunk
 
 	var wanted: Dictionary = {}
@@ -90,6 +90,9 @@ func _update_chunks(force: bool) -> void:
 		if not wanted.has(key):
 			_unload_chunk(key)
 
+	# Aplicar inmediatamente (generacion sincrona).
+	_apply_completed_results()
+
 func world_to_chunk(world_pos: Vector3) -> Vector2i:
 	return Vector2i(floori(world_pos.x / float(CHUNK_SIZE)), floori(world_pos.z / float(CHUNK_SIZE)))
 
@@ -102,10 +105,20 @@ func _enqueue_chunk_generation(chunk_pos: Vector2i) -> void:
 	_overrides_mutex.lock()
 	var overrides_copy := _height_overrides.duplicate(true)
 	_overrides_mutex.unlock()
-	var task_id: int = WorkerThreadPool.add_task(func() -> void:
-		_generate_chunk_thread(seed_value, pos, overrides_copy, ver, gen_id)
-	)
-	_task_ids.append(task_id)
+	# Generacion directa (sin cola/hilos) para evitar chunks atascados.
+	var local_gen := WorldGenerator.new(seed_value)
+	local_gen.height_overrides = overrides_copy
+	var mesh_data := _build_chunk_mesh(local_gen, pos)
+	_pending.erase(pos)
+	if gen_id != _seed_generation_id:
+		return
+	if ver != int(_chunk_versions.get(pos, 0)):
+		return
+	if not _is_chunk_wanted(pos) and not _chunks.has(pos):
+		return
+	if _chunks.has(pos):
+		_unload_chunk(pos)
+	_create_chunk_node(pos, mesh_data)
 
 func _generate_chunk_thread(seed_value: int, chunk_pos: Vector2i, overrides: Dictionary, version: int, gen_id: int) -> void:
 	var local_gen := WorldGenerator.new(seed_value)
@@ -116,10 +129,11 @@ func _generate_chunk_thread(seed_value: int, chunk_pos: Vector2i, overrides: Dic
 	_mutex.lock()
 	_completed_results.append({"pos": chunk_pos, "mesh": mesh_data, "version": version, "gen_id": gen_id})
 	_mutex.unlock()
+	# print("[Chunk] generado ", chunk_pos)
 
 func _apply_completed_results() -> void:
 	var count := 0
-	while count < max_chunks_per_frame:
+	while true:
 		_mutex.lock()
 		if _completed_results.is_empty():
 			_mutex.unlock()
@@ -133,21 +147,28 @@ func _apply_completed_results() -> void:
 		# Ignorar resultados de una semilla/generacion anterior.
 		if gen_id != _seed_generation_id:
 			_pending.erase(pos)
+			print("[Chunk] descartado gen_id viejo ", pos)
 			count += 1
 			continue
 		# Si hay una version mas nueva, descartar resultado viejo.
 		if ver != int(_chunk_versions.get(pos, 0)):
 			_pending.erase(pos)
+			print("[Chunk] descartado version vieja ", pos)
 			count += 1
 			continue
-		_pending.erase(pos)
-		if not _is_chunk_wanted(pos):
+		# Si no es querido y no existe, descartar. Si existe, aplicar (regeneracion).
+		if not _is_chunk_wanted(pos) and not _chunks.has(pos):
+			print("[Chunk] descartado no querido ", pos)
 			count += 1
 			continue
-		# Si ya existe (regeneración), reemplazar manteniendo colisión hasta tener el nuevo.
+		# Si ya existe (regeneracion), reemplazar manteniendo colision hasta tener el nuevo.
 		if _chunks.has(pos):
 			_unload_chunk(pos)
-		_create_chunk_node(pos, result["mesh"])
+		var md: Dictionary = result["mesh"]
+		var has_mesh := md.get("arrays", null) != null
+		var has_water := md.get("water_arrays", null) != null
+		_create_chunk_node(pos, md)
+		# print("[Chunk] aplicado ", pos, " ver=", ver)
 		count += 1
 
 func _is_chunk_wanted(chunk_pos: Vector2i) -> bool:
@@ -191,7 +212,7 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 
 	# Agua como malla separada (evita z-fighting y permite material propio).
 	var water_arrays = mesh_data.get("water_arrays", null)
-	if water_arrays != null:
+	if water_arrays != null and water_arrays is Array and not (water_arrays as Array).is_empty():
 		var wmesh := ArrayMesh.new()
 		wmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, water_arrays)
 		var wmat := StandardMaterial3D.new()
@@ -220,6 +241,8 @@ func _create_chunk_node(chunk_pos: Vector2i, mesh_data: Dictionary) -> void:
 		body.add_child(col)
 		chunk_root.add_child(body)
 
+	_chunks[chunk_pos] = {"node": chunk_root}
+
 # Construye la malla low-poly de un chunk.
 func _build_chunk_mesh(gen: WorldGenerator, chunk_pos: Vector2i) -> Dictionary:
 	var vertices := PackedVector3Array()
@@ -244,7 +267,8 @@ func _build_chunk_mesh(gen: WorldGenerator, chunk_pos: Vector2i) -> Dictionary:
 			var p01 := _point(gen, origin_x, origin_z, x0, z1)
 			var p11 := _point(gen, origin_x, origin_z, x1, z1)
 
-			# Dos triángulos por quad (low poly).
+			# Dos triangulos por quad (low poly).
+			# Winding original (mantiene la cara superior visible con cull back).
 			_add_tri(vertices, normals, colors, indices, collision, p00, p10, p11, gen, origin_x, origin_z)
 			_add_tri(vertices, normals, colors, indices, collision, p00, p11, p01, gen, origin_x, origin_z)
 
@@ -292,6 +316,10 @@ func _add_tri(vertices: PackedVector3Array, normals: PackedVector3Array, colors:
 	var normal := (b - a).cross(c - a).normalized()
 	if normal == Vector3.ZERO:
 		normal = Vector3.UP
+	# Forzar normal hacia arriba para que reciba luz (linterna/sol) correctamente.
+	# (El winding se mantiene para que la cara superior sea visible con cull back.)
+	if normal.y < 0.0:
+		normal = -normal
 	var center := (a + b + c) / 3.0
 	var wx := origin_x + int(floor(center.x))
 	var wz := origin_z + int(floor(center.z))
@@ -398,7 +426,7 @@ func _add_tri_raw(vertices: PackedVector3Array, normals: PackedVector3Array, col
 
 # Construye el agua del chunk solo donde el terreno esta bajo/igual al nivel del mar.
 # Esto evita cubrir tierra con agua y reduce "islas falsas" por el plano completo.
-func _build_water_plane(gen: WorldGenerator, origin_x: int, origin_z: int) -> Array:
+func _build_water_plane(gen: WorldGenerator, origin_x: int, origin_z: int):
 	var y := float(WorldGenerator.SEA_LEVEL) + 0.12
 	var step: float = float(CHUNK_SIZE) / float(CHUNK_RES)
 	var vertices := PackedVector3Array()
@@ -430,11 +458,12 @@ func _build_water_plane(gen: WorldGenerator, origin_x: int, origin_z: int) -> Ar
 			vertices.append(Vector3(x0, y, z1))
 			normals.append(n); normals.append(n); normals.append(n); normals.append(n)
 			colors.append(color); colors.append(color); colors.append(color); colors.append(color)
+			# Winding original (cara visible). La normal se fuerza hacia arriba abajo.
 			indices.append(base); indices.append(base + 1); indices.append(base + 2)
 			indices.append(base); indices.append(base + 2); indices.append(base + 3)
 
 	if vertices.is_empty():
-		return []
+		return null
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -510,6 +539,7 @@ func dig_terrain(world_pos: Vector3, radius: int = 1, amount: int = 1) -> bool:
 				continue
 			_height_overrides[key] = current_h - amount
 			changed = true
+			print("[Dig] wx=", wx, " wz=", wz, " h=", current_h, " -> ", current_h - amount)
 			var cp := world_to_chunk(Vector3(wx, 0, wz))
 			changed_chunks[cp] = true
 			# Si está en borde de chunk, regenerar también vecino.
@@ -541,17 +571,84 @@ func _mark_neighbor_chunks_for_border(wx: int, wz: int, changed_chunks: Dictiona
 		changed_chunks[Vector2i(cp.x, cp.y + 1)] = true
 
 func _regenerate_chunk(chunk_pos: Vector2i) -> void:
-	# Invalidar versión para descartar resultados viejos.
+	# Invalidar version para descartar resultados viejos.
 	_chunk_versions[chunk_pos] = int(_chunk_versions.get(chunk_pos, 0)) + 1
-	# No descargar el chunk viejo aquí: se reemplaza cuando llegue el nuevo
-	# para evitar que el jugador caiga al vacío.
+	# No descargar el chunk viejo aqui: se reemplaza cuando llegue el nuevo
+	# para evitar que el jugador caiga al vacio.
 	_pending.erase(chunk_pos)
-	# Si está cerca del jugador, regenerar ahora.
-	if _is_chunk_wanted(chunk_pos):
+	# Regenerar si el chunk esta cargado o cerca del jugador.
+	var loaded := _chunks.has(chunk_pos)
+	var wanted := _is_chunk_wanted(chunk_pos)
+	print("[Dig] regen chunk=", chunk_pos, " loaded=", loaded, " wanted=", wanted, " ver=", _chunk_versions[chunk_pos])
+	if loaded or wanted:
 		_enqueue_chunk_generation(chunk_pos)
 
 func is_chunk_loaded_at(world_pos: Vector3) -> bool:
 	return _chunks.has(world_to_chunk(world_pos))
+
+# Debug de chunks: muestra coordenadas y bordes de chunks cargados.
+func toggle_chunk_debug() -> void:
+	_chunk_debug_enabled = not _chunk_debug_enabled
+	# Limpiar anteriores.
+	for n in get_tree().get_nodes_in_group("chunk_debug_label"):
+		if is_instance_valid(n):
+			n.queue_free()
+	if not _chunk_debug_enabled:
+		print("[ChunkDebug] OFF")
+		return
+	print("[ChunkDebug] ON loaded=", _chunks.size(), " pending=", _pending.size(), " results=", _completed_results.size())
+	# Etiquetas por chunk cargado.
+	for key in _chunks.keys():
+		var cp: Vector2i = key
+		var entry: Dictionary = _chunks[cp]
+		var node: Node3D = entry.get("node", null)
+		if node == null or not is_instance_valid(node):
+			continue
+		var lbl := Label3D.new()
+		lbl.text = "chunk %d,%d\nx=%d z=%d" % [cp.x, cp.y, cp.x * CHUNK_SIZE, cp.y * CHUNK_SIZE]
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.font_size = 32
+		lbl.modulate = Color(1, 1, 0, 1)
+		lbl.outline_size = 8
+		lbl.position = Vector3(CHUNK_SIZE * 0.5, 30.0, CHUNK_SIZE * 0.5)
+		lbl.add_to_group("chunk_debug_label")
+		node.add_child(lbl)
+
+	# Mostrar tambien posiciones esperadas alrededor del jugador (incluye faltantes).
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player is Node3D:
+		var pc := world_to_chunk((player as Node3D).global_position)
+		for dz in range(-render_radius, render_radius + 1):
+			for dx in range(-render_radius, render_radius + 1):
+				if dx * dx + dz * dz > render_radius * render_radius:
+					continue
+				var pos := Vector2i(pc.x + dx, pc.y + dz)
+				if _chunks.has(pos):
+					continue
+				# Chunk faltante: marcador rojo en su posicion.
+				var m := Marker3D.new()
+				m.name = "MissingChunk_%d_%d" % [pos.x, pos.y]
+				m.position = Vector3(pos.x * CHUNK_SIZE, 0, pos.y * CHUNK_SIZE)
+				m.add_to_group("chunk_debug_label")
+				add_child(m)
+				var lbl2 := Label3D.new()
+				lbl2.text = "MISSING %d,%d\nx=%d z=%d" % [pos.x, pos.y, pos.x * CHUNK_SIZE, pos.y * CHUNK_SIZE]
+				lbl2.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				lbl2.font_size = 36
+				lbl2.modulate = Color(1, 0.2, 0.2, 1)
+				lbl2.outline_size = 8
+				lbl2.position = Vector3(CHUNK_SIZE * 0.5, 30.0, CHUNK_SIZE * 0.5)
+				lbl2.add_to_group("chunk_debug_label")
+				m.add_child(lbl2)
+				print("[ChunkDebug] missing chunk ", pos)
+
+	# Mostrar algunos pendientes.
+	var pend_n := 0
+	for pk in _pending.keys():
+		print("[ChunkDebug] pending chunk ", pk)
+		pend_n += 1
+		if pend_n >= 20:
+			break
 
 func _exit_tree() -> void:
 	_exiting = true
