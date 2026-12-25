@@ -16,6 +16,13 @@ const MODEL_PATHS := {
 	"diamante": "res://assets/minerales/map_diamante/crystal_4.fbx",
 }
 
+# Texturas por mineral (para los modelos UI_*) .
+const MINERAL_TEXTURES := {
+	"hierro": "res://assets/minerales/map_iron/UI_Iron.png",
+	"oro": "res://assets/minerales/map_gold/UI_Gold_0.png",
+	"cobre": "res://assets/minerales/map_cobre/UI_Copper.png",
+}
+
 func _ready() -> void:
 	add_to_group("mineral_node")
 	_load_model()
@@ -64,6 +71,28 @@ func _load_model() -> void:
 		s = 0.18
 	model.scale = Vector3(s, s, s)
 	model.position = Vector3(0, 0.1, 0)
+	# Aplicar textura correcta (hierro/oro/cobre).
+	_apply_mineral_texture(model)
+
+# Aplica textura según el mineral (UI_Iron/UI_Gold/UI_Copper).
+func _apply_mineral_texture(node: Node) -> void:
+	var tex_path: String = String(MINERAL_TEXTURES.get(mineral_type, ""))
+	if tex_path == "" or not ResourceLoader.exists(tex_path):
+		return
+	var tex: Texture2D = load(tex_path)
+	if tex == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.roughness = 0.4
+	mat.metallic = 0.6
+	_apply_material_override(node, mat)
+
+func _apply_material_override(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
+	for child in node.get_children():
+		_apply_material_override(child, mat)
 
 # Permite que el jugador lo "pique" con clic izquierdo.
 func take_damage(_amount: float, attacker: Node = null) -> void:
