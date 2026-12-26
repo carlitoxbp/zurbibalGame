@@ -282,6 +282,13 @@ const ITEMS := {
 	"bloque_piedra_labrada": {"id":"bloque_piedra_labrada","nombre":"Piedra labrada","tipo":ItemType.COLOCABLE,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/12-misc/square.png","durabilidad":0,"danio":0.0,"velocidad":1.0,"descripcion":"Bloque de piedra labrada para construir."},
 	"bloque_madera": {"id":"bloque_madera","nombre":"Bloque de madera","tipo":ItemType.COLOCABLE,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/12-misc/square.png","durabilidad":0,"danio":0.0,"velocidad":1.0,"descripcion":"Bloque de tronco/madera para construir."},
 	"bloque_arena": {"id":"bloque_arena","nombre":"Bloque de arena compacta","tipo":ItemType.COLOCABLE,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/12-misc/square.png","durabilidad":0,"danio":0.0,"velocidad":1.0,"descripcion":"Bloque de arena compacta para construir."},
+
+	# Agricultura
+	"azada_madera": {"id":"azada_madera","nombre":"Azada de madera","tipo":ItemType.HERRAMIENTA,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/2-items/shovel.png","durabilidad":60,"danio":1.0,"velocidad":1.0,"descripcion":"Sirve para labrar tierra y preparar cultivos."},
+	"azada_piedra": {"id":"azada_piedra","nombre":"Azada de piedra","tipo":ItemType.HERRAMIENTA,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/2-items/shovel.png","durabilidad":120,"danio":1.5,"velocidad":1.0,"descripcion":"Azada mas resistente para labrar tierra."},
+	"tierra_furrow": {"id":"tierra_furrow","nombre":"Tierra labrada","tipo":ItemType.COLOCABLE,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/4-nature/grass.png","durabilidad":0,"danio":0.0,"velocidad":1.0,"descripcion":"Tierra preparada para sembrar semillas."},
+	"semilla_trigo": {"id":"semilla_trigo","nombre":"Semilla de trigo","tipo":ItemType.RECURSO,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/5-food/grain.png","durabilidad":0,"danio":0.0,"velocidad":1.0,"descripcion":"Semilla para plantar trigo en tierra labrada."},
+	"semilla_zanahoria": {"id":"semilla_zanahoria","nombre":"Semilla de zanahoria","tipo":ItemType.RECURSO,"icono":"res://assets/Game-Icon-Pack-v1.4-PNG/no-padding/128px/white/5-food/carrot.png","durabilidad":0,"danio":0.0,"velocidad":1.0,"descripcion":"Semilla para plantar zanahorias en tierra labrada."},
 }
 
 static func get_item(id: String) -> Dictionary:
@@ -308,6 +315,12 @@ static func is_shovel(id: String) -> bool:
 
 static func is_axe(id: String) -> bool:
 	return id.begins_with("hacha_")
+
+static func is_hoe(id: String) -> bool:
+	return id.begins_with("azada_")
+
+static func is_seed(id: String) -> bool:
+	return id.begins_with("semilla_")
 
 static func get_mining_multiplier(id: String) -> float:
 	if ITEMS.has(id):

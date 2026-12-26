@@ -37,12 +37,13 @@ func save_game() -> void:
 			world_seed = int(tm.world_seed)
 
 	var data: Dictionary = {
-		"version": 4,
+		"version": 5,
 		"world_seed": world_seed,
 		"pets": [],
 		"boats": [],
 		"player": {},
 		"villages": [],
+		"crops": [],
 	}
 
 	# Guardar mascotas (incluye caballos domesticados y su vínculo de montura).
@@ -63,6 +64,13 @@ func save_game() -> void:
 	var vg := get_tree().get_first_node_in_group("village_generator")
 	if vg != null and vg.has_method("get_save_data"):
 		data["villages"] = vg.get_save_data()
+
+	# Guardar cultivos plantados.
+	for crop in get_tree().get_nodes_in_group("crop"):
+		if crop == null or not is_instance_valid(crop):
+			continue
+		if crop.has_method("get_save_data"):
+			data["crops"].append(crop.get_save_data())
 
 	# Guardar jugador (posición, 36 slots exactos y vista legacy).
 	var player := get_tree().get_first_node_in_group("player")
@@ -147,6 +155,13 @@ func _load_game() -> void:
 			continue
 		_spawn_saved_boat(boat_data)
 
+	# Cargar cultivos guardados.
+	var crops: Array = data.get("crops", [])
+	for crop_data in crops:
+		if typeof(crop_data) != TYPE_DICTIONARY:
+			continue
+		_spawn_saved_crop(crop_data)
+
 	# Cargar jugador.
 	var p: Dictionary = data.get("player", {})
 	var player := get_tree().get_first_node_in_group("player")
@@ -214,3 +229,16 @@ func _spawn_saved_boat(boat_data: Dictionary) -> void:
 	get_tree().current_scene.add_child(boat)
 	if boat.has_method("load_save_data"):
 		boat.load_save_data(boat_data)
+
+# Crea un cultivo guardado.
+func _spawn_saved_crop(crop_data: Dictionary) -> void:
+	var scene: PackedScene = load("res://scenes/Crop.tscn")
+	if scene == null:
+		return
+	var crop := scene.instantiate()
+	var pos_arr: Array = crop_data.get("pos", [0, 0, 0])
+	if pos_arr.size() >= 3:
+		(crop as Node3D).global_position = Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+	get_tree().current_scene.add_child(crop)
+	if crop.has_method("load_from_data"):
+		crop.load_from_data(crop_data)

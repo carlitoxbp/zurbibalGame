@@ -21,6 +21,8 @@ extends Area3D
 @export var bob_amplitude: float = 0.12
 # Velocidad del flotado.
 @export var bob_speed: float = 2.6
+# Tiempo antes de desaparecer si nadie lo recoge.
+@export var despawn_seconds: float = 60.0
 
 var _velocity: Vector3 = Vector3.ZERO
 var _age: float = 0.0
@@ -96,6 +98,11 @@ func _physics_process(delta: float) -> void:
 	# Giro suave para que sea fácil de ver.
 	rotate_y(rotate_speed * delta)
 	_age += delta
+	# Desaparecer tras un tiempo si no se recoge.
+	despawn_seconds -= delta
+	if despawn_seconds <= 0.0:
+		queue_free()
+		return
 	if not _collect_enabled and _age >= pickup_delay:
 		_collect_enabled = true
 		monitoring = true

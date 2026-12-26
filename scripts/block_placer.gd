@@ -12,6 +12,7 @@ const BUILDABLE_BLOCKS := {
 	"bloque_piedra_labrada": {"color": Color(0.62, 0.62, 0.65, 1.0)},
 	"bloque_madera": {"color": Color(0.45, 0.30, 0.15, 1.0)},
 	"bloque_arena": {"color": Color(0.86, 0.78, 0.55, 1.0)},
+	"tierra_furrow": {"color": Color(0.38, 0.24, 0.12, 1.0)},
 }
 
 var _ghost: Node3D = null

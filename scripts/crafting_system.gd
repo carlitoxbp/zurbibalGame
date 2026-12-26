@@ -208,6 +208,39 @@ const RECIPES := [
 		"ingredients": {"arena": 4},
 		"station": "mano"
 	},
+	# Agricultura
+	{
+		"id": "azada_madera",
+		"nombre": "Azada de madera",
+		"result": "azada_madera",
+		"amount": 1,
+		"ingredients": {"madera": 2, "palo": 2},
+		"station": "mano"
+	},
+	{
+		"id": "azada_piedra",
+		"nombre": "Azada de piedra",
+		"result": "azada_piedra",
+		"amount": 1,
+		"ingredients": {"piedra": 2, "palo": 2},
+		"station": "mesa"
+	},
+	{
+		"id": "semilla_trigo",
+		"nombre": "Semilla de trigo",
+		"result": "semilla_trigo",
+		"amount": 2,
+		"ingredients": {"fibra": 1, "madera": 1},
+		"station": "mano"
+	},
+	{
+		"id": "semilla_zanahoria",
+		"nombre": "Semilla de zanahoria",
+		"result": "semilla_zanahoria",
+		"amount": 2,
+		"ingredients": {"fibra": 1, "bayas": 1},
+		"station": "mano"
+	},
 ]
 
 static func get_recipes() -> Array:
@@ -227,7 +260,7 @@ static func get_recipes_for_role(role: String) -> Array:
 			if rid in ["tablas", "palo", "pico_madera", "pala_madera", "hacha_madera", "bloque_tabla", "bloque_madera", "bote", "arco", "flecha"]:
 				out.append(r)
 		elif role == "granjero":
-			if rid in ["cuerda", "cana_pescar", "cebo", "antorcha", "bloque_piedra_labrada", "bloque_arena"]:
+			if rid in ["cuerda", "cana_pescar", "cebo", "antorcha", "bloque_piedra_labrada", "bloque_arena", "azada_madera", "azada_piedra", "semilla_trigo", "semilla_zanahoria"]:
 				out.append(r)
 		else:
 			out.append(r)

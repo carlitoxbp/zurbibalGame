@@ -144,10 +144,10 @@ func _setup_help_dialog() -> void:
 	_help_panel.anchor_top = 0.5
 	_help_panel.anchor_right = 0.5
 	_help_panel.anchor_bottom = 0.5
-	_help_panel.offset_left = -320
-	_help_panel.offset_top = -220
-	_help_panel.offset_right = 320
-	_help_panel.offset_bottom = 220
+	_help_panel.offset_left = -360
+	_help_panel.offset_top = -250
+	_help_panel.offset_right = 360
+	_help_panel.offset_bottom = 250
 	add_child(_help_panel)
 
 	var v := VBoxContainer.new()
@@ -155,42 +155,45 @@ func _setup_help_dialog() -> void:
 	_help_panel.add_child(v)
 
 	var title := Label.new()
-	title.text = "Controles y comandos"
+	title.text = "Guia de inicio - Como jugar"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
 
 	var body := RichTextLabel.new()
 	body.bbcode_enabled = false
 	body.fit_content = true
-	body.custom_minimum_size = Vector2(600, 360)
-	body.text = """Controles:
-- WASD: mover
-- Mouse: mirar
-- Espacio: saltar
-- Shift: correr
-- Clic izq: atacar / minar
-- Clic der: usar / colocar / comer
-- E: montar/desmontar (caballo domesticado o bote) | B: inventario
-- Montado: WASD dirigir, Shift galopar, Espacio saltar, E/clic der bajar
-- Q: soltar item seleccionado
-- F: linterna
-- F5: camara 1ra/3ra
-- F4: debug chunks/colisiones
-- F10: debug aldeas
-- T: mascota seguir/quedarse
-- Y: liberar mascota
-- Esc: pausa/cerrar menus
+	body.custom_minimum_size = Vector2(680, 420)
+	body.text = """Bienvenido a Zurbibal. Sobrevive, explora y construye.
 
-Chat / comandos (Enter para abrir, Tab autocompleta comandos/items/mobs):
-- /help
-- /time [set day|night]
-- /spawn <animal|mob> (Tab lista todos)
-- /give <item> [cantidad] (Tab lista todos)
+OBJETIVO RAPIDO:
+- Recolecta recursos (madera, piedra, comida) y craftea herramientas.
+- Explora biomas (bosque, pradera, montana, playa, oceano).
+- Cuidado con los mobs de noche; usa fogata/linterna para moverte mejor.
+- Puedes domesticar animales, pescar, minar y construir.
+
+CONTROLES BASICOS:
+- WASD: mover | Mouse: mirar
+- Espacio: saltar | Shift: correr
+- Clic izq: atacar / minar / talar
+- Clic der: usar / colocar / comer
+- E: interactuar / montar o desmontar (caballo o bote)
+- B: inventario | Q: soltar item seleccionado
+- F: linterna | F5: camara 1ra/3ra persona
+- Esc: pausa / cerrar menus
+
+CONSEJOS:
+- Empieza juntando madera y comida cerca del spawn (hay una fogata).
+- Si te pierdes, usa la fogata como referencia.
+- En bosque/montana hay niebla: avanza con cuidado.
+- Si mueres, reapareces desde la pantalla de GAME OVER.
+
+COMANDOS (Enter para abrir chat, Tab autocompleta):
+- /help  /tp <bioma>  /time set day|night  /give <item> [cantidad]  /spawn <mob|animal>  /turbo
 """
 	v.add_child(body)
 
 	var btn := Button.new()
-	btn.text = "Cerrar"
+	btn.text = "Empezar a jugar"
 	btn.pressed.connect(func():
 		if _help_panel != null:
 			_help_panel.visible = false

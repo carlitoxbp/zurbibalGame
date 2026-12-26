@@ -980,6 +980,11 @@ func _try_attack() -> void:
 	var collider: Object = result.get("collider")
 	if collider == null:
 		return
+	# Si golpea un cuerpo hijo (ej. antorcha), usar el padre con logica.
+	if not collider.has_method("take_damage") and collider is Node:
+		var p := (collider as Node).get_parent()
+		if p != null and p.has_method("take_damage"):
+			collider = p
 
 	var selected_tool := String(hotbar_slots[selected_slot])
 	var damage := attack_damage
@@ -1042,7 +1047,7 @@ func _try_attack() -> void:
 			collider.take_damage(damage, self)
 			_show_message("Picaste el mineral")
 		else:
-			# Cualquier otro objeto con colisión/daño: pico para romper.
+			# Cualquier otro objeto con colision/danio: pico para romper.
 			if ItemDatabase.is_pickaxe(selected_tool):
 				damage = attack_damage * ItemDatabase.get_mining_multiplier(selected_tool)
 				used_tool = true
@@ -1053,7 +1058,9 @@ func _try_attack() -> void:
 				# Permitir mano, pero lento.
 				damage = attack_damage * 0.5
 			collider.take_damage(damage, self)
-			_show_message("Golpeaste el objeto")
+			var skip_generic_msg := collider is Node and ((collider as Node).is_in_group("crop") or (collider as Node).is_in_group("torch"))
+			if not skip_generic_msg:
+				_show_message("Golpeaste el objeto")
 
 	# Gastar durabilidad de herramienta usada.
 	if used_tool:
@@ -1175,6 +1182,16 @@ func _try_use_or_place() -> void:
 		_place_torch()
 		return
 
+	# Azada: labrar tierra.
+	if ItemDatabase.is_hoe(item_id):
+		_try_hoe_till()
+		return
+
+	# Semillas: plantar en tierra labrada.
+	if ItemDatabase.is_seed(item_id):
+		_try_plant_seed(item_id)
+		return
+
 	# Comer comida con clic derecho (ya que E abre crafteo).
 	if item_id == "bayas" or item_id == "hongos" or item_id == "carne_cocida" or item_id == "carne_cruda" or item_id == "zanahoria" or item_id == "carne_dragon" or item_id.begins_with("pez_") or item_id == "pez":
 		_try_consume_selected()
@@ -1245,6 +1262,139 @@ func _try_consume_selected() -> void:
 		_show_message("Comiste pescado (+vida +hambre)")
 
 	_update_hud()
+
+# Labra tierra con azada para crear tierra_furrow.
+func _try_hoe_till() -> void:
+	var selected_tool := String(hotbar_slots[selected_slot])
+	if not ItemDatabase.is_hoe(selected_tool):
+		return
+	var origin: Vector3 = camera.global_position
+	var dir: Vector3 = -camera.global_transform.basis.z
+	var end: Vector3 = origin + dir * 6.0
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, end)
+	query.exclude = [self]
+	var result: Dictionary = space.intersect_ray(query)
+	if result.is_empty():
+		_show_message("Apunta al suelo para labrar")
+		return
+	var collider: Object = result.get("collider")
+	var normal: Vector3 = result.get("normal", Vector3.UP)
+	if normal.y < 0.5:
+		_show_message("Solo puedes labrar en el suelo")
+		return
+	# No labrar agua.
+	var hit_pos: Vector3 = result.get("position", global_position)
+	if hit_pos.y <= float(WorldGenerator.SEA_LEVEL) + 0.2:
+		_show_message("No puedes labrar bajo el agua")
+		return
+	# Si ya es un bloque de tierra labrada, no hacer nada.
+	if collider is Node and (collider as Node).is_in_group("build_block"):
+		var bid := ""
+		if (collider as Node).has_meta("block_item_id"):
+			bid = String((collider as Node).get_meta("block_item_id"))
+		if bid == "tierra_furrow":
+			_show_message("La tierra ya esta labrada")
+			return
+		# Convertir bloque de pasto/tierra colocado? solo si es tierra.
+	# Colocar bloque de tierra labrada encima del terreno.
+	var place_pos := _grid_snap_place_pos(hit_pos, normal)
+	if not _can_place_furrow(place_pos):
+		# Si ya hay algo, intentar un poco mas arriba.
+		place_pos.y += 1.0
+		if not _can_place_furrow(place_pos):
+			_show_message("No hay espacio para labrar aqui")
+			return
+	_spawn_furrow_block(place_pos)
+	_consume_tool_durability(selected_tool)
+	_show_message("Tierra labrada")
+
+func _grid_snap_place_pos(point: Vector3, normal: Vector3) -> Vector3:
+	var grid := 1.0
+	var raw := point + normal * (grid * 0.5)
+	return Vector3(roundf(raw.x / grid) * grid, roundf(raw.y / grid) * grid, roundf(raw.z / grid) * grid)
+
+func _can_place_furrow(pos: Vector3) -> bool:
+	# Evitar solapar con bloques de construccion.
+	for b in get_tree().get_nodes_in_group("build_block"):
+		if b is Node3D and (b as Node3D).global_position.distance_to(pos) < 0.45:
+			return false
+	# Evitar dentro del jugador.
+	var pmin := global_position + Vector3(-0.4, 0.0, -0.4)
+	var pmax := global_position + Vector3(0.4, 1.8, 0.4)
+	var bmin := pos - Vector3(0.5, 0.5, 0.5)
+	var bmax := pos + Vector3(0.5, 0.5, 0.5)
+	if not (pmin.x <= bmax.x and pmax.x >= bmin.x and pmin.y <= bmax.y and pmax.y >= bmin.y and pmin.z <= bmax.z and pmax.z >= bmin.z):
+		return true
+	return false
+
+func _spawn_furrow_block(pos: Vector3) -> void:
+	var block := StaticBody3D.new()
+	block.add_to_group("build_block")
+	block.add_to_group("farm_soil")
+	block.set_meta("block_item_id", "tierra_furrow")
+	block.name = "TierraFurrow"
+	block.global_position = pos
+
+	var mesh_instance := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(1.0, 1.0, 1.0)
+	mesh_instance.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.38, 0.24, 0.12, 1.0)
+	mat.roughness = 1.0
+	mesh_instance.material_override = mat
+	block.add_child(mesh_instance)
+
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.0, 1.0, 1.0)
+	col.shape = shape
+	block.add_child(col)
+	get_tree().current_scene.add_child(block)
+
+# Planta semilla en tierra labrada.
+func _try_plant_seed(seed_id: String) -> void:
+	if get_item_count(seed_id) <= 0:
+		_show_message("No tienes semillas")
+		return
+	var origin: Vector3 = camera.global_position
+	var dir: Vector3 = -camera.global_transform.basis.z
+	var end: Vector3 = origin + dir * 6.0
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, end)
+	query.exclude = [self]
+	var result: Dictionary = space.intersect_ray(query)
+	if result.is_empty():
+		_show_message("Apunta a tierra labrada para sembrar")
+		return
+	var collider: Object = result.get("collider")
+	var soil_node: Node = null
+	if collider is Node:
+		var n := collider as Node
+		if n.is_in_group("build_block") and String(n.get_meta("block_item_id", "")) == "tierra_furrow":
+			soil_node = n
+		elif n.get_parent() != null and (n.get_parent() as Node).is_in_group("build_block") and String((n.get_parent() as Node).get_meta("block_item_id", "")) == "tierra_furrow":
+			soil_node = n.get_parent()
+	if soil_node == null:
+		_show_message("Solo puedes sembrar en tierra labrada")
+		return
+	var soil_pos := (soil_node as Node3D).global_position
+	# Evitar plantar dos cultivos en el mismo bloque.
+	for c in get_tree().get_nodes_in_group("crop"):
+		if c is Node3D and (c as Node3D).global_position.distance_to(soil_pos + Vector3(0, 0.5, 0)) < 0.4:
+			_show_message("Ya hay un cultivo aqui")
+			return
+	var crop_scene: PackedScene = load("res://scenes/Crop.tscn")
+	if crop_scene == null:
+		_show_message("No se pudo cargar cultivo")
+		return
+	var crop := crop_scene.instantiate()
+	crop.set("crop_type", "trigo" if seed_id == "semilla_trigo" else "zanahoria")
+	(crop as Node3D).global_position = soil_pos + Vector3(0, 0.5, 0)
+	get_tree().current_scene.add_child(crop)
+	add_item(seed_id, -1)
+	_show_message("Semilla plantada")
 
 # Coloca una antorcha frente al jugador.
 func _place_torch() -> void:
